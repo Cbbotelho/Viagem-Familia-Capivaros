@@ -277,7 +277,7 @@ function render() {
   const unread = store.get("unread", 0);
   const tabs = [["home", "🏠", t("tabHome")], ["trip", "🗺️", t("tabTrip")], ["lists", "✅", t("tabLists")], ["chat", "💬", t("tabChat")], ["more", "☰", t("tabMore")]];
   const views = { home: vHome, trip: vTrip, lists: vLists, chat: vChat, more: vMore };
-  const subViews = { costs: vCosts, email: vEmail, photos: vPhotos, files: vFiles, alarms: vAlarms, music: vMusic, apps: vApps, social: vSocial, settings: vSettings, weather: vWeather, emergency: vEmergency, converter: vConverter };
+  const subViews = { ai: vAI, costs: vCosts, email: vEmail, photos: vPhotos, files: vFiles, alarms: vAlarms, music: vMusic, apps: vApps, social: vSocial, settings: vSettings, weather: vWeather, emergency: vEmergency, converter: vConverter };
   const body = S.sub ? subViews[S.sub]() : views[S.tab]();
   app.innerHTML = `<main class="view">${body}</main><nav class="tabbar">${tabs.map(([k, i, n]) =>
     `<button data-act="tab" data-v="${k}" class="${S.tab === k && !S.sub ? "on" : ""}"><span>${i}${k === "chat" && unread ? `<i class="badge">${unread}</i>` : ""}</span>${n}</button>`).join("")}</nav>`;
@@ -296,7 +296,7 @@ function vHome() {
   const shown = dayT.length ? dayT.slice(0, 3) : (all.length ? [all[new Date().getDate() % all.length]] : []);
   const as = actionsState();
   const next = ACTIONS.filter(a => !as[a.id]).slice(0, 3);
-  const quick = [["costs", "💶", t("costs")], ["photos", "📷", t("photos")], ["files", "📁", t("files")], ["alarms", "⏰", t("alarms")], ["music", "🎵", t("music")], ["social", "📣", t("social")], ["email", "✉️", "E-mail"], ["apps", "🧳", t("apps")]];
+  const quick = [["ai", "🤖", "IA"], ["costs", "💶", t("costs")], ["photos", "📷", t("photos")], ["files", "📁", t("files")], ["alarms", "⏰", t("alarms")], ["music", "🎵", t("music")], ["social", "📣", t("social")], ["email", "✉️", "E-mail"], ["apps", "🧳", t("apps")]];
   return `<section class="hello"><div><small>${greet},</small><h1>${esc(u.name)} ${p.emoji}</h1><p>${L(p.vibe)}</p></div></section>
   <div class="card accent"><b>${st.text}</b>${st.before ? `<div class="bar"><i style="width:${Math.max(5, 100 - (Math.round((new Date(DAYS[0].date) - new Date()) / 864e5) / 30) * 100)}%"></i></div>` : ""}</div>
   ${focus ? `<div class="card day" data-act="go-day" data-v="${focus.date}"><div class="row"><span class="dico">${focus.icon}</span><div><small>${st.today ? t("today") : t("nextDay")} · ${fmtDate(focus.date)}</small><h3>${L(focus.title)}</h3></div>${wxBadge(focus)}</div>
@@ -378,7 +378,7 @@ function vChat() {
 
 // ---------- Mais ----------
 function vMore() {
-  const items = [["costs", "💶", t("costs")], ["alarms", "⏰", t("alarms")], ["weather", "🌦️", t("weather")], ["photos", "📷", t("photos")], ["files", "📁", t("files")], ["email", "✉️", "E-mail"],
+  const items = [["ai", "🤖", S.lang === "pt" ? "Assistentes IA" : "AI assistants"], ["costs", "💶", t("costs")], ["alarms", "⏰", t("alarms")], ["weather", "🌦️", t("weather")], ["photos", "📷", t("photos")], ["files", "📁", t("files")], ["email", "✉️", "E-mail"],
     ["music", "🎵", t("music")], ["apps", "🧳", t("apps")], ["social", "📣", t("social")], ["converter", "💱", t("converter")], ["emergency", "🆘", t("emergency")], ["settings", "⚙️", t("settings")]];
   return header("☰ " + t("more"), false) + `<div class="grid3">${items.map(([k, i, n]) => `<button class="tile" data-act="sub" data-v="${k}"><span>${i}</span>${n}</button>`).join("")}</div>
   <div class="card small muted">📲 ${t("install")}: ${t("installTip")}</div>`;
@@ -488,6 +488,25 @@ function vMusic() {
   <div class="card"><b>🇦🇹🇭🇺🇵🇹 ${S.lang === "pt" ? "Clima de viagem" : "Trip vibes"}</b><div class="chips">${[["Strauss – Danúbio Azul", "Blue Danube Strauss"], ["Mozart", "Mozart best of"], ["Liszt – Rapsódias Húngaras", "Liszt Hungarian Rhapsody"], ["Fado – Amália", "Amalia Rodrigues fado"], ["Réveillon 🎆", "new year party hits"]].map(([n, s]) => `<a class="chip" href="https://open.spotify.com/search/${encodeURIComponent(s)}" target="_blank">${n}</a>`).join("")}</div></div>`;
 }
 
+// ---------- Assistentes de IA ----------
+const AIS = [["Claude", "https://claude.ai/new", "✳️", "#d97757", "https://claude.ai/new?q="], ["ChatGPT", "https://chatgpt.com/", "🟢", "#10a37f", "https://chatgpt.com/?q="], ["Meta AI", "https://www.meta.ai/", "🔵", "#0866ff", null], ["Gemini", "https://gemini.google.com/app", "✨", "#4285f4", null], ["Perplexity", "https://www.perplexity.ai/", "🔎", "#20808d", "https://www.perplexity.ai/search?q="], ["Copilot", "https://copilot.microsoft.com/", "🪁", "#7f5af0", null]];
+function aiContext() {
+  const st = tripStatus(), d = st.today || st.next, pt = S.lang === "pt";
+  return (pt ? "Estou numa viagem em família (casal de 51 anos, filha de 18, filho de 10) pela Europa: Viena, cruzeiro pelo Danúbio (Wachau, Linz, Budapeste, Komárom, Bratislava) e Lisboa, de 25/12/2026 a 05/01/2027." : "I'm on a family trip (couple aged 51, daughter 18, son 10) in Europe: Vienna, Danube cruise (Wachau, Linz, Budapest, Komárom, Bratislava) and Lisbon, 25 Dec 2026 to 5 Jan 2027.") +
+    (d ? (pt ? ` Hoje/próximo dia: ${fmtDate(d.date)} em ${PLACES[d.place].name} (${L(d.title)}).` : ` Today/next day: ${fmtDate(d.date)} in ${PLACES[d.place].name} (${L(d.title)}).`) : "") + "\n\n";
+}
+function vAI() {
+  const pt = S.lang === "pt";
+  const asks = pt ? ["Sugira um restaurante para jantar hoje perto de onde estamos", "O que fazer com criança de 10 anos aqui hoje?", "Traduza para o alemão: ", "Como chego daqui até ", "Monte um roteiro para a tarde livre"] : ["Suggest a restaurant for dinner tonight near us", "What to do here today with a 10-year-old?", "Translate into German: ", "How do I get from here to ", "Plan our free afternoon"];
+  return header("🤖 " + (pt ? "Assistentes de IA" : "AI assistants")) + `<p class="muted">${pt ? "Toque para abrir. Se o app estiver instalado no iPhone, ele abre direto." : "Tap to open. If the app is installed on the iPhone, it opens directly."}</p>
+  <div class="grid3">${AIS.map(([n, u, i, c]) => `<a class="tile" style="--c:${c}" href="${u}" target="_blank" rel="noopener"><span>${i}</span>${n}</a>`).join("")}</div>
+  <form class="card form" data-form="ai"><b>💬 ${pt ? "Perguntar já com o contexto da viagem" : "Ask with the trip context"}</b>
+  <p class="small muted">${pt ? "O app junta à pergunta onde vocês estão e quem viaja. Só envia o que está aqui, nunca documentos ou senhas." : "The app adds where you are and who's traveling. It only sends what's here, never documents or passwords."}</p>
+  <div class="chips">${asks.map(a => `<button type="button" class="chip" data-act="ai-ask" data-v="${esc(a)}">${esc(a)}</button>`).join("")}</div>
+  <textarea name="q" rows="3" placeholder="${pt ? "Sua pergunta…" : "Your question…"}"></textarea>
+  <div class="grid3">${AIS.map(([n, , i], k) => `<button class="tile" name="ai" value="${k}"><span>${i}</span>${n}</button>`).join("")}</div></form>`;
+}
+
 // ---------- Apps externos ----------
 function vApps() {
   return header("🧳 " + t("apps")) + LINKS.map(g => `<h3 class="sect">${L(g.group)}</h3><div class="grid3">${g.items.map(([n, u, i]) => `<a class="tile" href="${u}" target="_blank" rel="noopener"><span>${i}</span>${n}</a>`).join("")}</div>`).join("") +
@@ -595,6 +614,7 @@ document.addEventListener("click", async e => {
     case "share-trip": { const txt = L(TRIP.name) + "\n" + DAYS.map(d => `${d.icon} ${fmtDate(d.date)} – ${L(d.title)}`).join("\n"); if (navigator.share) navigator.share({ text: txt }).catch(() => {}); else window.open("https://wa.me/?text=" + encodeURIComponent(txt)); return; }
     case "gen-code": { const st = settings(); st.code = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join(""); setSettings(st); store.set("since", "all"); publishProfile(); return go(); }
     case "doc-who": S.docWho = v; return go();
+    case "ai-ask": { const q = $("[name=q]"); q.value = v; q.focus(); return; }
     case "interest": { const u = meU(), cur = myInterests().slice(), i = cur.indexOf(v); if (i >= 0) cur.splice(i, 1); else cur.push(v); u.interests = cur; saveUsers(); return go(); }
     case "vault-refresh": { const pass = await kv.get("pass"); if (pass) { try { await unlockVault(pass, true); toast("🔐 OK"); } catch { toast("⚠️"); } } return go(); }
     case "invite": { const link = location.origin + location.pathname;
@@ -645,6 +665,12 @@ document.addEventListener("submit", async e => {
   if (kind === "profile") { const u = meU(); Object.assign(u, { name: d.name.trim(), email: d.email.trim(), phone: d.phone.trim() }); saveUsers(); publishProfile(); toast(t("saved")); return render(); }
   if (kind === "fx") { const st = settings(); st.fx = parseFloat(String(d.fx).replace(",", ".")) || st.fx; st.huf = parseFloat(String(d.huf).replace(",", ".")) || st.huf; setSettings(st); toast(t("saved")); return render(); }
   if (kind === "pw") { if (!d.pw) return; if (d.pw.length < 4) return toast(t("pwShort")); if (d.pw !== d.pw2) return toast(t("pwMismatch")); await setPw(meU(), d.pw); saveUsers(); toast(t("saved")); return render(); }
+  if (kind === "ai") {
+    const k = +(e.submitter && e.submitter.value || 0), ai = AIS[k], full = aiContext() + (d.q || "").trim();
+    if (ai[4]) { window.open(ai[4] + encodeURIComponent(full), "_blank"); return; }
+    try { await navigator.clipboard.writeText(full); toast(S.lang === "pt" ? "Pergunta copiada: é só colar no " + ai[0] + " 📋" : "Question copied: paste it in " + ai[0] + " 📋"); } catch {}
+    window.open(ai[1], "_blank"); return;
+  }
   if (kind === "join") { joinCode(d.code); return; }
 });
 function joinCode(code) {
