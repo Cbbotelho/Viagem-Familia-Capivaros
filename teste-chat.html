@@ -1,16 +1,12 @@
-<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Teste do chat</title></head>
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Teste do chat</title><script src="mqtt.min.js"></script></head>
 <body style="font:16px -apple-system,sans-serif;padding:16px"><h2>Teste de conexão do chat</h2><pre id="o" style="white-space:pre-wrap"></pre>
 <script>
-const o=document.getElementById('o'),log=s=>o.textContent+=s+"\n",tp="viagemfam-teste-"+Math.random().toString(36).slice(2,8);
-(async()=>{
- log("navegador: "+navigator.userAgent);
- for (const [n,f] of [
-  ["POST texto", ()=>fetch("https://ntfy.sh/"+tp,{method:"POST",body:'{"k":"msg","t":"oi"}'})],
-  ["PUT texto", ()=>fetch("https://ntfy.sh/"+tp,{method:"PUT",body:"oi"})],
-  ["GET publish", ()=>fetch("https://ntfy.sh/"+tp+"/publish?message=oi")],
-  ["POST JSON raiz", ()=>fetch("https://ntfy.sh/",{method:"POST",body:JSON.stringify({topic:tp,message:"oi"})})],
-  ["GET ler", ()=>fetch("https://ntfy.sh/"+tp+"/json?poll=1&since=all")],
- ]) { try { const r=await f(); log(n+": HTTP "+r.status+" "+(await r.text()).slice(0,120)); } catch(e) { log(n+": ERRO "+e.name+" "+e.message); } }
- log("fim");
-})();
+const o=document.getElementById('o'),log=s=>o.textContent+=s+"\n",id=Math.random().toString(36).slice(2,8);
+for (const url of ["wss://broker.hivemq.com:8884/mqtt","wss://broker.emqx.io:8084/mqtt","wss://test.mosquitto.org:8081"]) {
+  const c=mqtt.connect(url,{connectTimeout:8000,reconnectPeriod:0}); const t="viagemteste/"+id+"/"+url.length;
+  c.on("connect",()=>{log(url+": conectou");c.subscribe(t+"/#",()=>c.publish(t+"/m1","oi",{retain:true,qos:1}));});
+  c.on("message",(tp,m)=>{log(url+": recebeu "+m);c.publish(t+"/m1","",{retain:true});c.end();});
+  c.on("error",e=>log(url+": ERRO "+e.message));
+}
+setTimeout(()=>log("fim"),12000);
 </script></body></html>
