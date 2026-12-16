@@ -3,7 +3,6 @@
 "use strict";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
-const NTFY = "https://ntfy.sh";
 
 // ---------- Armazenamento ----------
 const store = {
@@ -233,40 +232,44 @@ function checkAlarms() {
 }
 setInterval(checkAlarms, 30000);
 
-// ---------- Chat (ntfy.sh, código da família) ----------
-const topic = () => { const c = settings().code; return c ? "viagemfam-" + c : null; };
-let msgs = store.get("msgs", []);
-async function publish(payload) {
-  const tp = topic(); if (!tp) return false;
-  try { await fetch(`${NTFY}/${tp}`, { method: "POST", body: JSON.stringify(payload) }); return true; } catch { return false; }
+// ---------- Chat (MQTT broker.emqx.io, mensagens criptografadas com a senha da família) ----------
+const BROKER = "wss://broker.emqx.io:8084/mqtt";
+const topic = () => { const c = settings().code; return c ? "vfam/" + c : null; };
+let msgs = store.get("msgs", []), mq = null, ckey = null;
+async function chatKey() {
+  if (ckey) return ckey; const pass = await kv.get("pass"); if (!pass) return null;
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"]);
+  ckey = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: new TextEncoder().encode("chat-" + settings().code), iterations: 100000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  return ckey;
 }
-function publishProfile() {
-  const u = meU(); if (!u || !topic()) return;
-  publish({ k: "prof", f: S.me, n: u.name, e: u.email || "", p: u.phone || "" });
+async function seal(obj) { const k = await chatKey(), iv = crypto.getRandomValues(new Uint8Array(12)); const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, k, new TextEncoder().encode(JSON.stringify(obj)))); const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12); return b64(out); }
+async function unseal(str) { const k = await chatKey(), buf = unb64(str); return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: buf.slice(0, 12) }, k, buf.slice(12)))); }
+function connectChat() {
+  const tp = topic(); if (!tp || !window.mqtt || !window.TRIP) return;
+  if (mq) { if (!mq.connected) mq.reconnect(); return; }
+  mq = mqtt.connect(BROKER, { clientId: "vf_" + uid(), clean: true, reconnectPeriod: 4000, connectTimeout: 10000, keepalive: 30 });
+  mq.on("connect", () => mq.subscribe(tp + "/#", { qos: 1 }));
+  mq.on("message", async (t, payload) => {
+    const str = payload.toString(); if (!str) return;
+    let m; try { m = await unseal(str); } catch { return; }
+    if (m.k === "prof") { const st = settings(); st.contacts[m.f] = { name: m.n, email: m.e, phone: m.p }; setSettings(st); return; }
+    if (m.k === "msg") {
+      const ex = msgs.find(x => x.cid === m.cid);
+      if (ex) { if (ex.pending) { delete ex.pending; store.set("msgs", msgs); if (S.me && S.tab === "chat" && !S.sub) render(); } return; }
+      msgs.push({ id: m.cid, cid: m.cid, f: m.f, n: m.n, to: m.to || "all", t: m.t, ts: m.ts }); msgs.sort((a, b) => a.ts - b.ts); store.set("msgs", msgs);
+      if (m.f !== S.me && (m.to === "all" || m.to === S.me)) { if (S.tab === "chat" && !S.sub) store.set("unread", 0); else store.set("unread", store.get("unread", 0) + 1); if (S.me) render(); }
+    }
+  });
 }
-let polling = false;
-async function pollChat() {
-  if (!window.TRIP) return;
-  const tp = topic(); if (!tp || polling) return; polling = true;
-  try {
-    const since = store.get("since", "all");
-    const r = await fetch(`${NTFY}/${tp}/json?poll=1&since=${encodeURIComponent(since)}`);
-    const txt = await r.text(); let last = since, newCount = 0;
-    const st = settings();
-    txt.split("\n").filter(Boolean).forEach(line => {
-      let ev; try { ev = JSON.parse(line); } catch { return; }
-      if (ev.event !== "message") return; last = ev.id;
-      let m; try { m = JSON.parse(ev.message); } catch { return; }
-      if (m.k === "prof") { st.contacts[m.f] = { name: m.n, email: m.e, phone: m.p }; return; }
-      if (m.k === "msg" && !msgs.some(x => x.id === ev.id || (m.cid && x.cid === m.cid))) { msgs.push({ id: ev.id, cid: m.cid, f: m.f, n: m.n, to: m.to || "all", t: m.t, ts: ev.time * 1000 }); if (m.f !== S.me) newCount++; }
-    });
-    setSettings(st); store.set("since", last);
-    msgs.sort((a, b) => a.ts - b.ts); store.set("msgs", msgs);
-    if (newCount) { store.set("unread", store.get("unread", 0) + newCount); if (S.me) { if (S.tab === "chat") { store.set("unread", 0); } render(); } }
-  } catch (e) { /* offline */ }
-  polling = false;
+async function publish(sub, obj, retain = true) {
+  connectChat(); if (!mq) return false;
+  const payload = await seal(obj);
+  return new Promise(res => { const tm = setTimeout(() => res(false), 12000); mq.publish(topic() + "/" + sub, payload, { qos: 1, retain }, err => { clearTimeout(tm); res(!err); }); });
 }
-setInterval(pollChat, 8000);
+function publishProfile() { const u = meU(); if (!u || !topic()) return; publish("p/" + S.me, { k: "prof", f: S.me, n: u.name, e: u.email || "", p: u.phone || "" }); }
+async function resendPending() { for (const m of msgs.filter(x => x.pending && x.f === S.me)) { if (await publish("m/" + m.cid, { k: "msg", cid: m.cid, f: m.f, n: m.n, to: m.to, t: m.t, ts: m.ts })) { delete m.pending; store.set("msgs", msgs); } } }
+function pollChat() { connectChat(); if (mq && mq.connected) resendPending(); }
+setInterval(pollChat, 15000);
 
 // ---------- Render principal ----------
 function render() {
@@ -370,7 +373,7 @@ function vChat() {
   const S2 = S.chatTo || "all";
   const visible = msgs.filter(m => m.to === "all" || m.to === S.me || m.f === S.me);
   return header("💬 " + t("chat"), false) + (topic() ? "" : `<div class="card warn">${t("chatOffline")} <button class="link" data-act="sub" data-v="settings">${t("settings")} ›</button></div>`) +
-    `<div class="msgs">${visible.length ? visible.map(m => `<div class="msg ${m.f === S.me ? "me" : ""}"><small>${PROFILES[m.f]?.emoji || "🙂"} ${esc(m.n)}${m.to !== "all" ? " → " + esc(name(m.to)) : ""} · ${fmtDT(m.ts)}</small><p>${esc(m.t)}</p></div>`).join("") : `<p class="muted center">${t("chatEmpty")}</p>`}</div>
+    `<div class="msgs">${visible.length ? visible.map(m => `<div class="msg ${m.f === S.me ? "me" : ""}"><small>${PROFILES[m.f]?.emoji || "🙂"} ${esc(m.n)}${m.to !== "all" ? " → " + esc(name(m.to)) : ""} · ${fmtDT(m.ts)}${m.pending ? " · ⏳" : m.f === S.me ? " · ✓" : ""}</small><p>${esc(m.t)}</p></div>`).join("") : `<p class="muted center">${t("chatEmpty")}</p>`}</div>
     <form class="composer" data-form="chat"><select name="to"><option value="all">👨‍👩‍👧‍👦 ${t("toAll")}</option>${others.map(k => `<option value="${k}" ${S2 === k ? "selected" : ""}>${PROFILES[k].emoji} ${esc(name(k))}</option>`).join("")}</select>
     <div class="row"><input name="text" placeholder="${t("typeMsg")}" autocomplete="off" required><button class="btn sm">➤</button></div>
     <button type="button" class="link small" data-act="chat-whats">🟢 ${t("alsoWhats")}</button></form>`;
@@ -556,10 +559,8 @@ function vSettings() {
   <div class="card"><b>🌐 ${t("language")}</b><div class="seg">${["pt", "en"].map(l => `<button data-act="lang" data-v="${l}" class="${S.lang === l ? "on" : ""}">${l === "pt" ? "🇧🇷 Português" : "🇺🇸 English"}</button>`).join("")}</div></div>
   <form class="card form" data-form="profile"><b>${PROFILES[S.me].emoji} ${t("profile")}</b><label>${t("yourName")}<input name="name" value="${esc(u.name)}" required></label>
     <label>${t("email")}<input name="email" type="email" value="${esc(u.email || "")}"></label><label>${t("phone")}<input name="phone" value="${esc(u.phone || "")}"></label><button class="btn">${t("save")}</button></form>
-  <div class="card form"><b>👨‍👩‍👧‍👦 ${t("family")}</b><p class="small muted">${S.lang === "pt" ? "Todos os iPhones com o mesmo código trocam mensagens e contatos. Gere o código em um aparelho e convide os outros." : "All iPhones with the same code share messages and contacts. Generate it on one device and invite the others."}</p>
-    ${st.code ? `<label>${t("familyCode")}<input readonly value="${esc(st.code)}"></label><button class="btn" data-act="invite">🟢 ${t("invite")}</button>` : `<button class="btn" data-act="gen-code">✨ ${t("genCode")}</button>`}
-    <form data-form="join" class="addrow"><input name="code" placeholder="${t("joinCode")}"><button class="btn sm">OK</button></form>
-    ${st.code ? `<small class="muted">${esc(link)}</small>` : ""}
+  <div class="card form"><b>👨‍👩‍👧‍👦 ${t("family")}</b><p class="small muted">${S.lang === "pt" ? "Todos os iPhones que abriram o app com a senha da família já estão no mesmo chat. As mensagens vão criptografadas." : "Every iPhone that opened the app with the family password is in the same chat. Messages are encrypted."}</p>
+    <p class="small">💬 Chat: ${mq && mq.connected ? (S.lang === "pt" ? "conectado ✅" : "connected ✅") : (S.lang === "pt" ? "conectando… ⏳" : "connecting… ⏳")}</p><button class="btn" data-act="invite">🟢 ${t("invite")}</button>
     <b>${t("contacts")}</b>${famContacts().map(c => `<div class="small">${PROFILES[c.k].emoji} ${esc(c.name)} ${c.email ? "· " + esc(c.email) : ""} ${c.phone ? "· " + esc(c.phone) : ""}</div>`).join("")}</div>
   <div class="card"><b>✨ ${S.lang === "pt" ? "Meus interesses" : "My interests"}</b><p class="small muted">${S.lang === "pt" ? "Escolha o que você curte: as dicas do Início e do Roteiro mudam na hora." : "Pick what you like: Home and Itinerary tips change instantly."}</p>
     <div class="chips">${Object.entries(window.INTERESTS || {}).map(([k, x]) => `<button class="chip ${myInterests().includes(k) ? "on" : ""}" data-act="interest" data-v="${k}">${x.icon} ${L(x)}</button>`).join("")}</div></div>
@@ -656,8 +657,10 @@ document.addEventListener("submit", async e => {
   if (kind === "add-custom") { const k = listKey(f.dataset.list) + (f.dataset.list === "pre" ? "Custom" : "_c"); const l = store.get(k, []); l.push({ id: "c" + uid(), text: d.text }); store.set(k, l); return render(); }
   if (kind === "chat") {
     const cid = uid(); const m = { k: "msg", cid, f: S.me, n: meU().name, to: d.to, t: d.text };
-    msgs.push({ id: cid, cid, f: S.me, n: m.n, to: d.to, t: d.text, ts: Date.now() }); store.set("msgs", msgs); S.chatTo = d.to; render();
-    if (topic() && !(await publish(m))) toast(S.lang === "pt" ? "Sem internet: tente de novo mais tarde" : "Offline: try again later");
+    const ts = Date.now(), rec = { id: cid, cid, f: S.me, n: m.n, to: d.to, t: d.text, ts, pending: true };
+    msgs.push(rec); store.set("msgs", msgs); S.chatTo = d.to; render();
+    if (topic() && await publish("m/" + cid, { ...m, ts })) { delete rec.pending; store.set("msgs", msgs); render(); }
+    else toast(S.lang === "pt" ? "Mensagem guardada: vai sozinha quando a conexão voltar ⏳" : "Message saved: it'll go out when the connection is back ⏳");
     return;
   }
   if (kind === "email") { const q = new URLSearchParams(); if (d.subject) q.set("subject", d.subject); if (d.body) q.set("body", d.body); location.href = "mailto:" + encodeURIComponent(d.to || "").replace(/%2C/g, ",").replace(/%40/g, "@") + "?" + q.toString().replace(/\+/g, "%20"); return; }
@@ -680,7 +683,7 @@ function joinCode(code) {
 
 // ---------- Cofre criptografado (roteiro + documentos) ----------
 const kv = { get: async k => (await db.get("kv", k))?.v, set: (k, v) => db.put("kv", { k, v }) };
-function applyData(d) { Object.assign(window, d); const st = settings(); if (!st.code && TRIP.chatCode) { st.code = TRIP.chatCode; setSettings(st); } }
+function applyData(d) { Object.assign(window, d); const st = settings(); if (TRIP.chatCode && st.code !== TRIP.chatCode) { st.code = TRIP.chatCode; setSettings(st); ckey = null; } }
 async function unlockVault(pass, quiet) {
   let buf; try { const r = await fetch("vault.enc?v=" + Date.now(), { cache: "no-store" }); if (!r.ok) throw 0; buf = new Uint8Array(await r.arrayBuffer()); } catch { throw new Error("net"); }
   const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"]);
