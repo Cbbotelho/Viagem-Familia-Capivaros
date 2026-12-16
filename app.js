@@ -191,14 +191,14 @@ function alarms() {
   if (!a) {
     a = ACTIONS.map(x => ({ id: x.id, title: L(x), when: x.due, before: 60, fired: false }));
     const pt = S.lang === "pt";
-    a.push({ id: "f1", title: pt ? "Sair para Confins (TP 104 às 18h45)" : "Leave for Confins (TP 104 at 6:45 pm)", when: "2026-12-25T15:00", before: 30 });
+    a.push({ id: "f1", title: pt ? "Sair para Confins (TP 104 às 18h15)" : "Leave for Confins (TP 104 at 6:15 pm)", when: "2026-12-25T14:30", before: 30 });
     a.push({ id: "f1b", title: pt ? "Embarque TP 1272 Lisboa → Viena" : "Boarding TP 1272 Lisbon → Vienna", when: "2026-12-26T13:30", before: 30 });
     a.push({ id: "f1c", title: pt ? "Tour: estar na Operngasse 8 às 09h20" : "Tour: be at Operngasse 8 by 9:20 am", when: "2026-12-27T09:20", before: 45 });
     a.push({ id: "f2", title: pt ? "Check-out do Anantara (até 12h) e ida ao cruzeiro" : "Anantara check-out (by noon) and go to the cruise", when: "2026-12-28T11:30", before: 60 });
     a.push({ id: "f3", title: pt ? "Contagem regressiva do Réveillon 🎆" : "New Year countdown 🎆", when: "2026-12-31T23:45", before: 15 });
-    a.push({ id: "f4", title: pt ? "Voo TP 8723 Viena → Frankfurt (15h00)" : "Flight TP 8723 Vienna → Frankfurt (3:00 pm)", when: "2027-01-04T15:00", before: 180 });
+    a.push({ id: "f4", title: pt ? "Voo TP 8723 Viena → Frankfurt (15h05)" : "Flight TP 8723 Vienna → Frankfurt (3:05 pm)", when: "2027-01-04T15:05", before: 180 });
     a.push({ id: "f4b", title: pt ? "Voo TP 6704 Frankfurt → Lisboa (20h40)" : "Flight TP 6704 Frankfurt → Lisbon (8:40 pm)", when: "2027-01-04T20:40", before: 90 });
-    a.push({ id: "f5", title: pt ? "Voo TP 103 Lisboa → Confins (09h50)" : "Flight TP 103 Lisbon → Confins (9:50 am)", when: "2027-01-05T09:50", before: 180 });
+    a.push({ id: "f5", title: pt ? "Voo TP 103 Lisboa → Confins (09h55)" : "Flight TP 103 Lisbon → Confins (9:55 am)", when: "2027-01-05T09:55", before: 180 });
     a.push(...store.get("alarmsKeep", []));
     store.set("alarms", a); store.set("alarmsV", TRIP.version);
   }
