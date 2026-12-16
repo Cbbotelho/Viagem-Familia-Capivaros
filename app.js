@@ -292,8 +292,8 @@ function vHome() {
   const greet = h < 12 ? t("goodMorning") : h < 18 ? t("goodAfternoon") : t("goodEvening");
   const st = tripStatus();
   const focus = st.today || st.next;
-  const tips = TIPS[S.me] || [];
-  const tip = (focus && tips.find(x => x.day === focus.date)) || tips[(new Date().getDate()) % tips.length];
+  const all = allTips(), dayT = focus ? all.filter(x => x.day === focus.date) : [];
+  const shown = dayT.length ? dayT.slice(0, 3) : (all.length ? [all[new Date().getDate() % all.length]] : []);
   const as = actionsState();
   const next = ACTIONS.filter(a => !as[a.id]).slice(0, 3);
   const quick = [["costs", "💶", t("costs")], ["photos", "📷", t("photos")], ["files", "📁", t("files")], ["alarms", "⏰", t("alarms")], ["music", "🎵", t("music")], ["social", "📣", t("social")], ["email", "✉️", "E-mail"], ["apps", "🧳", t("apps")]];
@@ -301,7 +301,7 @@ function vHome() {
   <div class="card accent"><b>${st.text}</b>${st.before ? `<div class="bar"><i style="width:${Math.max(5, 100 - (Math.round((new Date(DAYS[0].date) - new Date()) / 864e5) / 30) * 100)}%"></i></div>` : ""}</div>
   ${focus ? `<div class="card day" data-act="go-day" data-v="${focus.date}"><div class="row"><span class="dico">${focus.icon}</span><div><small>${st.today ? t("today") : t("nextDay")} · ${fmtDate(focus.date)}</small><h3>${L(focus.title)}</h3></div>${wxBadge(focus)}</div>
     <p class="wear">👕 ${outfit(focus, dayWeather(focus), S.me)[0]}</p></div>` : ""}
-  ${tip ? `<div class="card tip"><small>💡 ${t("tipForYou")}</small><p>${L(tip)}</p></div>` : ""}
+  ${shown.length ? `<div class="card tip"><small>💡 ${t("tipForYou")}</small>${shown.map(x => `<p>${x.icon || "✨"} ${L(x)}</p>`).join("")}</div>` : ""}
   <div class="card"><div class="row between"><h3>🔔 ${t("nextActions")}</h3><button class="link" data-act="go-actions">${t("seeAll")}</button></div>
     ${next.length ? next.map(a => actionRow(a, as)).join("") : `<p class="muted">${t("noActions")}</p>`}</div>
   <h3 class="sect">${t("shortcuts")}</h3><div class="grid4">${quick.map(([k, i, n]) => `<button class="tile" data-act="sub" data-v="${k}"><span>${i}</span>${n}</button>`).join("")}</div>`;
@@ -311,17 +311,26 @@ function actionRow(a, as) {
   return `<label class="check ${as[a.id] ? "ok" : ""}"><input type="checkbox" data-act="action-toggle" data-v="${a.id}" ${as[a.id] ? "checked" : ""}><span>${L(a)}<small class="${late ? "late" : ""}">${late ? "⚠️ " + t("overdue") + " · " : t("dueIn") + " "}${fmtDT(a.due)}</small></span></label>`;
 }
 
+// ---------- Interesses e dicas ----------
+const myInterests = () => (meU() && meU().interests) || (window.DEFAULT_INTERESTS || {})[S.me] || [];
+function allTips() {
+  const own = (TIPS[S.me] || []).map(x => ({ ...x, icon: "⭐" })), seen = new Set(own.map(x => x.pt));
+  const extra = [];
+  myInterests().forEach(k => ((window.INTERESTS || {})[k]?.tips || []).forEach(x => { if (!seen.has(x.pt)) { seen.add(x.pt); extra.push({ ...x, icon: INTERESTS[k].icon }); } }));
+  return own.concat(extra);
+}
+
 // ---------- Roteiro ----------
 function vTrip() {
   const td = todayISO(), costs = costList();
   return header("🗺️ " + L(TRIP.name), false) + `<p class="muted small">${L(CRUISE_NOTE)}</p>` + DAYS.map((d, i) => {
-    const w = dayWeather(d), tip = (TIPS[S.me] || []).find(x => x.day === d.date);
+    const w = dayWeather(d), dtips = allTips().filter(x => x.day === d.date);
     const dc = costs.filter(c => c.day === d.date).reduce((s, c) => s + (+c.eur || 0), 0);
     return `<details class="card dayc ${d.date === td ? "today" : ""}" id="d-${d.date}" ${S.openDay === d.date ? "open" : ""}><summary><span class="dico">${d.icon}</span><div><small>${t("dayN")} ${i + 1} · ${fmtDate(d.date)} · ${PLACES[d.place].name}</small><h3>${L(d.title)}</h3></div>${wxBadge(d)}</summary>
       <ul>${d.items.map(x => `<li>${L(x)}</li>`).join("")}</ul>
       <div class="sub"><b>🌦️ ${t("weather")}</b> <span class="muted small">(${w.src === "forecast" ? t("forecast") : t("climate")})</span><br>${WMO(w.code)} ${Math.round(w.min)}°C – ${Math.round(w.max)}°C${w.pp != null ? ` · ${t("rain")} ${w.pp}%` : ""}${w.snow ? ` · ${t("snow")} ${w.snow}cm` : ""}</div>
       <div class="sub"><b>👕 ${t("whatToWear")}</b><ul>${outfit(d, w, S.me).map(x => `<li>${x}</li>`).join("")}</ul></div>
-      ${tip ? `<div class="sub tipbox">💡 ${L(tip)}</div>` : ""}
+      ${dtips.length ? `<div class="sub tipbox"><b>💡 ${t("tipForYou")}</b>${dtips.map(x => `<div>${x.icon || "✨"} ${L(x)}</div>`).join("")}</div>` : ""}
       <div class="sub row between"><span>💶 ${t("dayTotal")}: <b>${money(dc)}</b> · ${money(dc * settings().fx, "BRL")}</span><button class="link" data-act="sub" data-v="costs">${t("costs")} ›</button></div>
     </details>`;
   }).join("");
@@ -533,6 +542,8 @@ function vSettings() {
     <form data-form="join" class="addrow"><input name="code" placeholder="${t("joinCode")}"><button class="btn sm">OK</button></form>
     ${st.code ? `<small class="muted">${esc(link)}</small>` : ""}
     <b>${t("contacts")}</b>${famContacts().map(c => `<div class="small">${PROFILES[c.k].emoji} ${esc(c.name)} ${c.email ? "· " + esc(c.email) : ""} ${c.phone ? "· " + esc(c.phone) : ""}</div>`).join("")}</div>
+  <div class="card"><b>✨ ${S.lang === "pt" ? "Meus interesses" : "My interests"}</b><p class="small muted">${S.lang === "pt" ? "Escolha o que você curte: as dicas do Início e do Roteiro mudam na hora." : "Pick what you like: Home and Itinerary tips change instantly."}</p>
+    <div class="chips">${Object.entries(window.INTERESTS || {}).map(([k, x]) => `<button class="chip ${myInterests().includes(k) ? "on" : ""}" data-act="interest" data-v="${k}">${x.icon} ${L(x)}</button>`).join("")}</div></div>
   <form class="card form" data-form="fx"><b>💱 ${t("fx")}</b><label>€1 = R$<input name="fx" inputmode="decimal" value="${st.fx}"></label><label>€1 = Ft (HUF)<input name="huf" inputmode="decimal" value="${st.huf}"></label><button class="btn">${t("save")}</button></form>
   <form class="card form" data-form="pw"><b>🔐 ${t("security")}</b><label>${t("changePw")}<input name="pw" type="password" autocomplete="new-password"></label><label>${t("confirmPw")}<input name="pw2" type="password" autocomplete="new-password"></label><button class="btn">${t("save")}</button>
     <button type="button" class="btn ghost" data-act="${u.cred ? "faceid-off" : "faceid-on"}">🙂 ${t("faceId")}: ${u.cred ? "ON → OFF" : "OFF → ON"}</button></form>
@@ -584,6 +595,7 @@ document.addEventListener("click", async e => {
     case "share-trip": { const txt = L(TRIP.name) + "\n" + DAYS.map(d => `${d.icon} ${fmtDate(d.date)} – ${L(d.title)}`).join("\n"); if (navigator.share) navigator.share({ text: txt }).catch(() => {}); else window.open("https://wa.me/?text=" + encodeURIComponent(txt)); return; }
     case "gen-code": { const st = settings(); st.code = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join(""); setSettings(st); store.set("since", "all"); publishProfile(); return go(); }
     case "doc-who": S.docWho = v; return go();
+    case "interest": { const u = meU(), cur = myInterests().slice(), i = cur.indexOf(v); if (i >= 0) cur.splice(i, 1); else cur.push(v); u.interests = cur; saveUsers(); return go(); }
     case "vault-refresh": { const pass = await kv.get("pass"); if (pass) { try { await unlockVault(pass, true); toast("🔐 OK"); } catch { toast("⚠️"); } } return go(); }
     case "invite": { const link = location.origin + location.pathname;
       const txt = (S.lang === "pt" ? "Bora instalar o app da nossa viagem! 🎄✈️\n1) Abra o link no Safari\n2) Compartilhar ⬆️ → Adicionar à Tela de Início\n3) Abra pelo ícone e digite a senha da família: " : "Install our trip app! 🎄✈️\n1) Open the link in Safari\n2) Share ⬆️ → Add to Home Screen\n3) Open from the icon and type the family password: ") + ((await kv.get("pass")) || "") + "\n" + link;
