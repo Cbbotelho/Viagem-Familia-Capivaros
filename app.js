@@ -13,8 +13,8 @@ const store = {
 const db = (() => {
   let p;
   const open = () => p || (p = new Promise((res, rej) => {
-    const r = indexedDB.open("viagem", 1);
-    r.onupgradeneeded = () => { r.result.createObjectStore("photos", { keyPath: "id" }); r.result.createObjectStore("files", { keyPath: "id" }); };
+    const r = indexedDB.open("viagem", 2);
+    r.onupgradeneeded = () => { const d = r.result; ["photos", "files"].forEach(n => d.objectStoreNames.contains(n) || d.createObjectStore(n, { keyPath: "id" })); d.objectStoreNames.contains("kv") || d.createObjectStore("kv", { keyPath: "k" }); };
     r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
   }));
   const tx = async (s, m, fn) => { const d = await open(); return new Promise((res, rej) => { const t = d.transaction(s, m); const o = fn(t.objectStore(s)); t.oncomplete = () => res(o && o.result); t.onerror = () => rej(t.error); }); };
@@ -28,7 +28,7 @@ const S = {
   me: sessionStorage.getItem("tv_me"),
   tab: "home", sub: null, listTab: "pre", onb: { step: 0 }, loginUser: null,
 };
-const settings = () => store.get("settings", { fx: TRIP.fx, huf: 390, code: "", contacts: {} });
+const settings = () => store.get("settings", { fx: window.TRIP ? TRIP.fx : 6.2, huf: 390, code: "", contacts: {} });
 const setSettings = s => store.set("settings", s);
 const meU = () => S.users[S.me];
 const L = o => (o && typeof o === "object" ? (o[S.lang] ?? o.pt) : o);
@@ -93,7 +93,7 @@ function renderOnboarding() {
     <button class="link" data-act="onb-back">${t("back")}</button></div>`;
   if (o.step === 2) { const p = PROFILES[o.pid];
     return `<form class="onb" data-form="onb-profile"><div class="hero">${p.emoji}</div><h2>${L(p.role)}</h2><p class="muted">${L(p.vibe)}</p>
-    <label>${t("yourName")}<input name="name" required value="${esc(o.name || (o.pid === "pai" ? p.defName : ""))}" autocomplete="name"></label>
+    <label>${t("yourName")}<input name="name" required value="${esc(o.name || p.defName || "")}" autocomplete="name"></label>
     <label>${t("email")}<input name="email" type="email" value="${esc(o.email || "")}" autocomplete="email"></label>
     <label>${t("phone")}<input name="phone" inputmode="tel" value="${esc(o.phone || "")}"></label>
     <label>${t("createPw")}<input name="pw" type="password" required autocomplete="new-password"></label>
@@ -187,14 +187,20 @@ const wxBadge = d => { const w = dayWeather(d); return `<span class="wx">${WMO(w
 const actionsState = () => store.get("actions", {});
 function alarms() {
   let a = store.get("alarms", null);
+  if (a && store.get("alarmsV") !== TRIP.version) { const mine = a.filter(x => String(x.id).startsWith("u")); a = null; store.set("alarmsKeep", mine); }
   if (!a) {
     a = ACTIONS.map(x => ({ id: x.id, title: L(x), when: x.due, before: 60, fired: false }));
-    a.push({ id: "f1", title: S.lang === "pt" ? "Sair para o aeroporto (voo para Viena)" : "Leave for the airport (flight to Vienna)", when: "2026-12-25T15:00", before: 60 });
-    a.push({ id: "f2", title: S.lang === "pt" ? "Embarque no cruzeiro" : "Cruise boarding", when: "2026-12-28T12:00", before: 120 });
-    a.push({ id: "f3", title: S.lang === "pt" ? "Contagem regressiva do Réveillon 🎆" : "New Year countdown 🎆", when: "2026-12-31T23:45", before: 15 });
-    a.push({ id: "f4", title: S.lang === "pt" ? "Voo Viena → Lisboa" : "Flight Vienna → Lisbon", when: "2027-01-04T12:00", before: 180 });
-    a.push({ id: "f5", title: S.lang === "pt" ? "Voo Lisboa → Brasil" : "Flight Lisbon → Brazil", when: "2027-01-05T10:00", before: 180 });
-    store.set("alarms", a);
+    const pt = S.lang === "pt";
+    a.push({ id: "f1", title: pt ? "Sair para Confins (TP 104 às 18h45)" : "Leave for Confins (TP 104 at 6:45 pm)", when: "2026-12-25T15:00", before: 30 });
+    a.push({ id: "f1b", title: pt ? "Embarque TP 1272 Lisboa → Viena" : "Boarding TP 1272 Lisbon → Vienna", when: "2026-12-26T13:30", before: 30 });
+    a.push({ id: "f1c", title: pt ? "Tour: estar na Operngasse 8 às 09h20" : "Tour: be at Operngasse 8 by 9:20 am", when: "2026-12-27T09:20", before: 45 });
+    a.push({ id: "f2", title: pt ? "Check-out do Anantara (até 12h) e ida ao cruzeiro" : "Anantara check-out (by noon) and go to the cruise", when: "2026-12-28T11:30", before: 60 });
+    a.push({ id: "f3", title: pt ? "Contagem regressiva do Réveillon 🎆" : "New Year countdown 🎆", when: "2026-12-31T23:45", before: 15 });
+    a.push({ id: "f4", title: pt ? "Voo TP 8723 Viena → Frankfurt (15h00)" : "Flight TP 8723 Vienna → Frankfurt (3:00 pm)", when: "2027-01-04T15:00", before: 180 });
+    a.push({ id: "f4b", title: pt ? "Voo TP 6704 Frankfurt → Lisboa (20h40)" : "Flight TP 6704 Frankfurt → Lisbon (8:40 pm)", when: "2027-01-04T20:40", before: 90 });
+    a.push({ id: "f5", title: pt ? "Voo TP 103 Lisboa → Confins (09h50)" : "Flight TP 103 Lisbon → Confins (9:50 am)", when: "2027-01-05T09:50", before: 180 });
+    a.push(...store.get("alarmsKeep", []));
+    store.set("alarms", a); store.set("alarmsV", TRIP.version);
   }
   return a.sort((x, y) => x.when.localeCompare(y.when));
 }
@@ -240,6 +246,7 @@ function publishProfile() {
 }
 let polling = false;
 async function pollChat() {
+  if (!window.TRIP) return;
   const tp = topic(); if (!tp || polling) return; polling = true;
   try {
     const since = store.get("since", "all");
@@ -264,6 +271,7 @@ setInterval(pollChat, 8000);
 // ---------- Render principal ----------
 function render() {
   document.documentElement.lang = S.lang === "pt" ? "pt-BR" : "en";
+  if (!window.TRIP) { app.innerHTML = renderUnlock(); return; }
   if (!Object.keys(S.users).length || S.onb.active) { app.innerHTML = renderOnboarding(); return; }
   if (!S.me || !meU()) { app.innerHTML = renderLogin(); return; }
   const unread = store.get("unread", 0);
@@ -370,7 +378,7 @@ function vMore() {
 // ---------- Custos ----------
 function costList() {
   let c = store.get("costs", null);
-  if (!c) { c = COSTS.map(x => ({ id: uid(), day: x.day, cat: x.cat, desc: L(x), eur: x.eur, real: "" })); store.set("costs", c); }
+  if (!c || store.get("costsV") !== TRIP.version) { const mine = (c || []).filter(x => x.mine); c = COSTS.map(x => ({ id: uid(), day: x.day, cat: x.cat, desc: L(x), eur: x.eur, real: x.real ?? "" })).concat(mine); store.set("costs", c); store.set("costsV", TRIP.version); }
   return c;
 }
 function vCosts() {
@@ -434,16 +442,20 @@ async function fillPhotos() {
 // ---------- Arquivos ----------
 const FILECATS = () => S.lang === "pt" ? ["✈️ Voos", "🏨 Hotéis", "🛳️ Cruzeiro", "🛡️ Seguro", "🎟️ Ingressos", "🪪 Documentos", "📄 Outros"] : ["✈️ Flights", "🏨 Hotels", "🛳️ Cruise", "🛡️ Insurance", "🎟️ Tickets", "🪪 Documents", "📄 Other"];
 function vFiles() {
-  return header("📁 " + t("files")) + `<div class="card"><label>${t("category")}<select id="fcat">${FILECATS().map((c, i) => `<option value="${i}">${c}</option>`).join("")}</select></label>
-  <label class="btn big">➕ ${t("addFile")}<input type="file" multiple hidden data-act="file-add" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.eml,.msg,.txt,.csv,.pages,.numbers,.key,image/*,application/pdf"></label></div>
-  <div id="files"></div>`;
+  const pt = S.lang === "pt", who = S.docWho || "all";
+  const info = (window.DOCINFO || []).map(b => `<details class="card"><summary><b>${b.icon} ${L(b.title)}</b></summary><ul class="small">${b.lines.map(l => `<li>${esc(l)}</li>`).join("")}</ul>${b.tel ? `<div class="chips">${b.tel.map(n => `<a class="chip" href="tel:${n}">📞 ${n}</a>`).join("")}<a class="chip" href="https://wa.me/${b.tel[0].replace(/\D/g, "")}" target="_blank">🟢 WhatsApp</a></div>` : ""}</details>`).join("");
+  const chips = `<div class="chips">${[["all", "👨‍👩‍👧‍👦 " + (pt ? "Todos" : "All")], ...Object.keys(PROFILES).map(k => [k, PROFILES[k].emoji + " " + esc((S.users[k] && S.users[k].name) || PROFILES[k].defName)])].map(([k, n]) => `<button class="chip ${who === k ? "on" : ""}" data-act="doc-who" data-v="${k}">${n}</button>`).join("")}</div>`;
+  return header("🗂️ " + t("files")) + `<p class="muted small">🔐 ${pt ? "Documentos protegidos pela senha da família e guardados só neste iPhone. Funcionam sem internet." : "Documents protected by the family password and stored only on this iPhone. Work offline."}</p>` + info + chips + `<div id="files"></div>
+  <details class="card"><summary><b>➕ ${t("addFile")}</b></summary><label>${t("category")}<select id="fcat">${FILECATS().map((c, i) => `<option value="${i}">${c}</option>`).join("")}</select></label>
+  <label class="btn">📎 ${t("addFile")}<input type="file" multiple hidden data-act="file-add" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.eml,.msg,.txt,.csv,.pages,.numbers,.key,image/*,application/pdf"></label></details>`;
 }
 const fileIcon = n => /\.pdf$/i.test(n) ? "📕" : /\.docx?$/i.test(n) ? "📘" : /\.(xlsx?|csv|numbers)$/i.test(n) ? "📗" : /\.(pptx?|key)$/i.test(n) ? "📙" : /\.(eml|msg)$/i.test(n) ? "📧" : /\.(png|jpe?g|heic|gif)$/i.test(n) ? "🖼️" : "📄";
 async function fillFiles() {
-  const list = (await db.all("files")).sort((a, b) => a.cat - b.cat || b.ts - a.ts), el = $("#files"); if (!el) return;
+  const who = S.docWho || "all";
+  const list = (await db.all("files")).filter(f => who === "all" || !f.who || f.who === "all" || f.who === who).sort((a, b) => a.cat - b.cat || (a.name || "").localeCompare(b.name || "")), el = $("#files"); if (!el) return;
   if (!list.length) { el.innerHTML = `<p class="muted center card">${t("noFiles")}</p>`; return; }
   const cats = FILECATS();
-  el.innerHTML = cats.map((c, i) => { const fs = list.filter(f => +f.cat === i); return fs.length ? `<h3 class="sect">${c}</h3><div class="card">${fs.map(f => `<div class="filerow"><span>${fileIcon(f.name)}</span><button class="link fname" data-act="file-open" data-v="${f.id}">${esc(f.name)}<small>${(f.size / 1024).toFixed(0)} KB · ${fmtDT(f.ts)}</small></button><button class="iconbtn" data-act="file-share" data-v="${f.id}">⬆️</button><button class="iconbtn" data-act="file-del" data-v="${f.id}">🗑️</button></div>`).join("")}</div>` : ""; }).join("");
+  el.innerHTML = cats.map((c, i) => { const fs = list.filter(f => +f.cat === i); return fs.length ? `<h3 class="sect">${c}</h3><div class="card">${fs.map(f => `<div class="filerow"><span>${fileIcon(f.name)}</span><button class="link fname" data-act="file-open" data-v="${f.id}">${esc(f.name)}<small>${f.who && f.who !== "all" && PROFILES[f.who] ? PROFILES[f.who].emoji + " · " : ""}${(f.size / 1024).toFixed(0)} KB${f.vault ? " · 🔐" : " · " + fmtDT(f.ts)}</small></button><button class="iconbtn" data-act="file-share" data-v="${f.id}">⬆️</button>${f.vault ? "" : `<button class="iconbtn" data-act="file-del" data-v="${f.id}">🗑️</button>`}</div>`).join("")}</div>` : ""; }).join("");
 }
 
 // ---------- Alarmes ----------
@@ -524,7 +536,7 @@ function vSettings() {
   <form class="card form" data-form="fx"><b>💱 ${t("fx")}</b><label>€1 = R$<input name="fx" inputmode="decimal" value="${st.fx}"></label><label>€1 = Ft (HUF)<input name="huf" inputmode="decimal" value="${st.huf}"></label><button class="btn">${t("save")}</button></form>
   <form class="card form" data-form="pw"><b>🔐 ${t("security")}</b><label>${t("changePw")}<input name="pw" type="password" autocomplete="new-password"></label><label>${t("confirmPw")}<input name="pw2" type="password" autocomplete="new-password"></label><button class="btn">${t("save")}</button>
     <button type="button" class="btn ghost" data-act="${u.cred ? "faceid-off" : "faceid-on"}">🙂 ${t("faceId")}: ${u.cred ? "ON → OFF" : "OFF → ON"}</button></form>
-  <div class="card"><button class="btn ghost" data-act="lock">🔒 ${t("lock")}</button><button class="btn ghost" data-act="add-profile">➕ ${t("addProfile")}</button><button class="btn danger" data-act="reset">🗑️ ${t("reset")}</button></div>
+  <div class="card"><button class="btn ghost" data-act="vault-refresh">🔄 ${S.lang === "pt" ? "Atualizar roteiro e documentos" : "Update itinerary and documents"}</button><button class="btn ghost" data-act="lock">🔒 ${t("lock")}</button><button class="btn ghost" data-act="add-profile">➕ ${t("addProfile")}</button><button class="btn danger" data-act="reset">🗑️ ${t("reset")}</button></div>
   <p class="muted small center">v1.0 · ${S.lang === "pt" ? "Feito com carinho para a família" : "Made with love for the family"} ❤️</p>`;
 }
 
@@ -552,7 +564,7 @@ document.addEventListener("click", async e => {
     case "go-actions": S.tab = "lists"; S.listTab = "act"; return go();
     case "list-tab": S.listTab = v; return go();
     case "del-custom": { e.preventDefault(); const k = listKey(el.dataset.list) + (el.dataset.list === "pre" ? "Custom" : "_c"); store.set(k, store.get(k, []).filter(x => x.id !== v)); return go(); }
-    case "cost-add": { const c = costList(); c.push({ id: uid(), day: v, cat: "💶", desc: t("newCost"), eur: 0, real: "" }); store.set("costs", c); return go(); }
+    case "cost-add": { const c = costList(); c.push({ id: uid(), day: v, cat: "💶", desc: t("newCost"), eur: 0, real: "", mine: true }); store.set("costs", c); return go(); }
     case "cost-del": store.set("costs", costList().filter(x => x.id !== v)); return go();
     case "wx-refresh": await loadWeather(true); toast("🌦️ OK"); return;
     case "mail-to": { const i = $("[name=to]"); i.value = i.value ? i.value + "," + v : v; return; }
@@ -571,13 +583,15 @@ document.addEventListener("click", async e => {
     case "chat-whats": { const txt = $("[name=text]").value; window.open("https://wa.me/?text=" + encodeURIComponent(txt), "_blank"); return; }
     case "share-trip": { const txt = L(TRIP.name) + "\n" + DAYS.map(d => `${d.icon} ${fmtDate(d.date)} – ${L(d.title)}`).join("\n"); if (navigator.share) navigator.share({ text: txt }).catch(() => {}); else window.open("https://wa.me/?text=" + encodeURIComponent(txt)); return; }
     case "gen-code": { const st = settings(); st.code = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join(""); setSettings(st); store.set("since", "all"); publishProfile(); return go(); }
-    case "invite": { const st = settings(); const link = location.origin + location.pathname + "#join=" + st.code;
-      const txt = (S.lang === "pt" ? "Bora instalar o app da nossa viagem! 🎄✈️ Abra no Safari, toque em Compartilhar → Adicionar à Tela de Início. Código da família: " : "Install our trip app! 🎄✈️ Open in Safari, tap Share → Add to Home Screen. Family code: ") + st.code + "\n" + link;
+    case "doc-who": S.docWho = v; return go();
+    case "vault-refresh": { const pass = await kv.get("pass"); if (pass) { try { await unlockVault(pass, true); toast("🔐 OK"); } catch { toast("⚠️"); } } return go(); }
+    case "invite": { const link = location.origin + location.pathname;
+      const txt = (S.lang === "pt" ? "Bora instalar o app da nossa viagem! 🎄✈️\n1) Abra o link no Safari\n2) Compartilhar ⬆️ → Adicionar à Tela de Início\n3) Abra pelo ícone e digite a senha da família: " : "Install our trip app! 🎄✈️\n1) Open the link in Safari\n2) Share ⬆️ → Add to Home Screen\n3) Open from the icon and type the family password: ") + ((await kv.get("pass")) || "") + "\n" + link;
       window.open("https://wa.me/?text=" + encodeURIComponent(txt), "_blank"); return; }
     case "faceid-on": try { await registerFaceId(S.me); toast(t("faceIdOn")); } catch { toast(t("faceIdFail")); } return go();
     case "faceid-off": delete meU().cred; saveUsers(); return go();
     case "lock": return lockApp();
-    case "reset": if (confirm(t("resetConfirm"))) { localStorage.clear(); sessionStorage.clear(); indexedDB.deleteDatabase("viagem"); location.reload(); } return;
+    case "reset": if (confirm(t("resetConfirm"))) { localStorage.clear(); sessionStorage.clear(); const rq = indexedDB.deleteDatabase("viagem"); rq.onsuccess = rq.onerror = rq.onblocked = () => location.replace(location.pathname); } return;
   }
   // links com fallback (ex.: instagram://)
 });
@@ -604,6 +618,8 @@ document.addEventListener("submit", async e => {
     if (await faceIdAvailable()) { S.onb.step = 3; render(); } else { const id = S.onb.pid; S.onb = { step: 0 }; signIn(id); }
     return;
   }
+  if (kind === "unlock") { const btn = f.querySelector("button"); btn.disabled = true; btn.textContent = "⏳ " + (S.lang === "pt" ? "Abrindo o cofre…" : "Opening the vault…");
+    try { await unlockVault(d.pass.trim().toLowerCase()); render(); startApp(); } catch (err) { btn.disabled = false; toast(err.message === "net" ? (S.lang === "pt" ? "Sem internet. Tente de novo." : "No internet. Try again.") : (S.lang === "pt" ? "Senha da família incorreta 🔒" : "Wrong family password 🔒")); render(); } return; }
   if (kind === "login") { const id = f.dataset.id; if (await checkPw(S.users[id], d.pw)) signIn(id); else { toast(t("wrongPw")); f.pw.value = ""; } return; }
   if (kind === "add-custom") { const k = listKey(f.dataset.list) + (f.dataset.list === "pre" ? "Custom" : "_c"); const l = store.get(k, []); l.push({ id: "c" + uid(), text: d.text }); store.set(k, l); return render(); }
   if (kind === "chat") {
@@ -624,9 +640,38 @@ function joinCode(code) {
   const st = settings(); st.code = code; setSettings(st); store.set("since", "all"); toast(t("joined")); pollChat(); publishProfile(); if (S.me) render();
 }
 
-// ---------- Início ----------
-if (location.hash.startsWith("#join=")) { joinCode(location.hash.slice(6)); history.replaceState(null, "", location.pathname); }
+// ---------- Cofre criptografado (roteiro + documentos) ----------
+const kv = { get: async k => (await db.get("kv", k))?.v, set: (k, v) => db.put("kv", { k, v }) };
+function applyData(d) { Object.assign(window, d); const st = settings(); if (!st.code && TRIP.chatCode) { st.code = TRIP.chatCode; setSettings(st); } }
+async function unlockVault(pass, quiet) {
+  let buf; try { const r = await fetch("vault.enc?v=" + Date.now(), { cache: "no-store" }); if (!r.ok) throw 0; buf = new Uint8Array(await r.arrayBuffer()); } catch { throw new Error("net"); }
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"]);
+  const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: buf.slice(0, 16), iterations: 600000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+  let plain; try { plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: buf.slice(16, 28) }, key, buf.slice(28)); } catch { throw new Error("pass"); }
+  const v = JSON.parse(new TextDecoder().decode(plain));
+  for (const old of (await db.all("files")).filter(f => f.vault)) await db.del("files", old.id);
+  for (const [i, f] of v.files.entries()) { const bin = Uint8Array.from(atob(f.b64), c => c.charCodeAt(0)); await db.put("files", { id: "vault-" + i, vault: true, name: f.name, cat: f.cat, who: f.who, type: f.type, size: bin.length, blob: new Blob([bin], { type: f.type }), ts: +v.version }); }
+  await kv.set("data", v.data); await kv.set("ver", v.version); await kv.set("pass", pass);
+  applyData(v.data);
+}
+function renderUnlock() {
+  const pt = S.lang === "pt";
+  return `<form class="onb" data-form="unlock"><div class="hero">🔐</div><h1>${pt ? "Área da família" : "Family area"}</h1>
+  <p>${pt ? "Este app é privado. Digite a senha da família para abrir o roteiro e os documentos da viagem." : "This app is private. Type the family password to open the itinerary and trip documents."}</p>
+  <div class="seg">${["pt", "en"].map(l => `<button type="button" data-act="lang" data-v="${l}" class="${S.lang === l ? "on" : ""}">${l === "pt" ? "🇧🇷 Português" : "🇺🇸 English"}</button>`).join("")}</div>
+  <label>${pt ? "Senha da família" : "Family password"}<input name="pass" required autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="xxxx-xxxx-xxxx-xxxx-xxxx"></label>
+  <button class="btn big">${pt ? "Abrir" : "Open"}</button></form>`;
+}
+let started = false;
+function startApp() { if (started) return; started = true; loadWeather(); pollChat(); checkAlarms(); }
+async function checkVaultUpdate() {
+  try { const r = await fetch("vault.ver?v=" + Date.now(), { cache: "no-store" }); const ver = (await r.text()).trim(); const pass = await kv.get("pass");
+    if (pass && ver && ver !== (await kv.get("ver"))) { await unlockVault(pass, true); render(); toast(S.lang === "pt" ? "Roteiro e documentos atualizados ✨" : "Itinerary and documents updated ✨"); } } catch {}
+}
 if (!S.me) S.loginUser = store.get("lastUser");
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
-render(); loadWeather(); pollChat(); checkAlarms();
+(async () => {
+  try { const d = await kv.get("data"); if (d) applyData(d); } catch {}
+  render(); if (window.TRIP) { startApp(); checkVaultUpdate(); }
+})();
 })();

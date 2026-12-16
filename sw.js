@@ -1,5 +1,5 @@
-const C = "viagem-v1";
-const FILES = ["./", "index.html", "styles.css", "app.js", "data.js", "i18n.js", "manifest.json", "icons/icon-192.png", "icons/apple-touch-icon.png"];
+const C = "viagem-v2";
+const FILES = ["./", "index.html", "styles.css", "app.js", "i18n.js", "manifest.json", "icons/icon-192.png", "icons/apple-touch-icon.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(C).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== C).map(x => caches.delete(x))))); self.clients.claim(); });
 self.addEventListener("fetch", e => {
