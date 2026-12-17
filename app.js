@@ -193,7 +193,8 @@ function alarms() {
     a.push({ id: "f1", title: pt ? "Sair para Confins (TP 104 às 18h15)" : "Leave for Confins (TP 104 at 6:15 pm)", when: "2026-12-25T14:30", before: 30 });
     a.push({ id: "f1b", title: pt ? "Embarque TP 1272 Lisboa → Viena" : "Boarding TP 1272 Lisbon → Vienna", when: "2026-12-26T13:30", before: 30 });
     a.push({ id: "f1c", title: pt ? "Tour: estar na Operngasse 8 às 09h20" : "Tour: be at Operngasse 8 by 9:20 am", when: "2026-12-27T09:20", before: 45 });
-    a.push({ id: "f2", title: pt ? "Check-out do Anantara (até 12h) e ida ao cruzeiro" : "Anantara check-out (by noon) and go to the cruise", when: "2026-12-28T11:30", before: 60 });
+    a.push({ id: "f2", title: pt ? "Check-out do Anantara (até 12h). Embarque no VIVA ENJOY a partir das 15h" : "Anantara check-out (by noon). VIVA ENJOY boarding from 3 pm", when: "2026-12-28T11:30", before: 60 });
+    a.push({ id: "f2b", title: pt ? "Desembarque do navio até 09h30 e táxi ao aeroporto" : "Disembark by 9:30 am and taxi to the airport", when: "2027-01-04T09:00", before: 60 });
     a.push({ id: "f3", title: pt ? "Contagem regressiva do Réveillon 🎆" : "New Year countdown 🎆", when: "2026-12-31T23:45", before: 15 });
     a.push({ id: "f4", title: pt ? "Voo TP 8723 Viena → Frankfurt (15h05)" : "Flight TP 8723 Vienna → Frankfurt (3:05 pm)", when: "2027-01-04T15:05", before: 180 });
     a.push({ id: "f4b", title: pt ? "Voo TP 6704 Frankfurt → Lisboa (20h40)" : "Flight TP 6704 Frankfurt → Lisbon (8:40 pm)", when: "2027-01-04T20:40", before: 90 });
@@ -458,16 +459,62 @@ function vFiles() {
   const info = (window.DOCINFO || []).map(b => `<details class="card"><summary><b>${b.icon} ${L(b.title)}</b></summary><ul class="small">${b.lines.map(l => `<li>${esc(l)}</li>`).join("")}</ul>${b.tel ? `<div class="chips">${b.tel.map(n => `<a class="chip" href="tel:${n}">📞 ${n}</a>`).join("")}<a class="chip" href="https://wa.me/${b.tel[0].replace(/\D/g, "")}" target="_blank">🟢 WhatsApp</a></div>` : ""}</details>`).join("");
   const chips = `<div class="chips">${[["all", "👨‍👩‍👧‍👦 " + (pt ? "Todos" : "All")], ...Object.keys(PROFILES).map(k => [k, PROFILES[k].emoji + " " + esc((S.users[k] && S.users[k].name) || PROFILES[k].defName)])].map(([k, n]) => `<button class="chip ${who === k ? "on" : ""}" data-act="doc-who" data-v="${k}">${n}</button>`).join("")}</div>`;
   return header("🗂️ " + t("files")) + `<p class="muted small">🔐 ${pt ? "Documentos protegidos pela senha da família e guardados só neste iPhone. Funcionam sem internet." : "Documents protected by the family password and stored only on this iPhone. Work offline."}</p>` + info + chips + `<div id="files"></div>
+  <div class="card"><b>📷 ${pt ? "Digitalizar documento" : "Scan a document"}</b>
+  <p class="small muted">${pt ? "Fotografe cada página: o app melhora o contraste e junta tudo num PDF." : "Photograph each page: the app boosts contrast and combines them into a PDF."}</p>
+  ${(S.scan || []).length ? `<div class="scanthumbs">${S.scan.map((p, i) => `<figure><img src="${p.url}"><button class="x" data-act="scan-del" data-v="${i}">✕</button></figure>`).join("")}</div>` : ""}
+  <label class="btn ${S.scan && S.scan.length ? "ghost" : ""}">📸 ${S.scan && S.scan.length ? (pt ? "Fotografar mais uma página" : "Shoot another page") : (pt ? "Abrir a câmera" : "Open camera")}<input type="file" accept="image/*" capture="environment" hidden data-act="scan-add"></label>
+  <label class="small"><input type="checkbox" id="scanbw" ${S.scanColor ? "" : "checked"} data-act="scan-bw" style="width:auto"> ${pt ? "Modo documento (preto e branco nítido)" : "Document mode (crisp black & white)"}</label>
+  ${(S.scan || []).length ? `<label>${pt ? "Nome do documento" : "Document name"}<input id="scanname" value="${esc(S.scanName || (pt ? "Comprovante " : "Receipt ") + new Date().toLocaleDateString())}"></label>
+  <label>${t("category")}<select id="scancat">${FILECATS().map((c, i) => `<option value="${i}" ${i === 6 ? "selected" : ""}>${c}</option>`).join("")}</select></label>
+  <button class="btn" data-act="scan-save">💾 ${pt ? `Salvar PDF (${S.scan.length} pág.)` : `Save PDF (${S.scan.length} p.)`}</button>` : ""}</div>
   <details class="card"><summary><b>➕ ${t("addFile")}</b></summary><label>${t("category")}<select id="fcat">${FILECATS().map((c, i) => `<option value="${i}">${c}</option>`).join("")}</select></label>
   <label class="btn">📎 ${t("addFile")}<input type="file" multiple hidden data-act="file-add" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.eml,.msg,.txt,.csv,.pages,.numbers,.key,image/*,application/pdf"></label></details>`;
 }
 const fileIcon = n => /\.pdf$/i.test(n) ? "📕" : /\.docx?$/i.test(n) ? "📘" : /\.(xlsx?|csv|numbers)$/i.test(n) ? "📗" : /\.(pptx?|key)$/i.test(n) ? "📙" : /\.(eml|msg)$/i.test(n) ? "📧" : /\.(png|jpe?g|heic|gif)$/i.test(n) ? "🖼️" : "📄";
 async function fillFiles() {
   const who = S.docWho || "all";
-  const list = (await db.all("files")).filter(f => who === "all" || !f.who || f.who === "all" || f.who === who).sort((a, b) => a.cat - b.cat || (a.name || "").localeCompare(b.name || "")), el = $("#files"); if (!el) return;
+  const list = (await db.all("files")).filter(f => who === "all" || !f.who || f.who === "all" || f.who === who || (Array.isArray(f.who) && f.who.includes(who))).sort((a, b) => a.cat - b.cat || (a.name || "").localeCompare(b.name || "")), el = $("#files"); if (!el) return;
   if (!list.length) { el.innerHTML = `<p class="muted center card">${t("noFiles")}</p>`; return; }
   const cats = FILECATS();
-  el.innerHTML = cats.map((c, i) => { const fs = list.filter(f => +f.cat === i); return fs.length ? `<h3 class="sect">${c}</h3><div class="card">${fs.map(f => `<div class="filerow"><span>${fileIcon(f.name)}</span><button class="link fname" data-act="file-open" data-v="${f.id}">${esc(f.name)}<small>${f.who && f.who !== "all" && PROFILES[f.who] ? PROFILES[f.who].emoji + " · " : ""}${(f.size / 1024).toFixed(0)} KB${f.vault ? " · 🔐" : " · " + fmtDT(f.ts)}</small></button><button class="iconbtn" data-act="file-share" data-v="${f.id}">⬆️</button>${f.vault ? "" : `<button class="iconbtn" data-act="file-del" data-v="${f.id}">🗑️</button>`}</div>`).join("")}</div>` : ""; }).join("");
+  el.innerHTML = cats.map((c, i) => { const fs = list.filter(f => +f.cat === i); return fs.length ? `<h3 class="sect">${c}</h3><div class="card">${fs.map(f => `<div class="filerow"><span>${fileIcon(f.name)}</span><button class="link fname" data-act="file-open" data-v="${f.id}">${esc(f.name)}<small>${[].concat(f.who || []).filter(w => PROFILES[w]).map(w => PROFILES[w].emoji).join("")}${f.who && f.who !== "all" ? " · " : ""}${(f.size / 1024).toFixed(0)} KB${f.vault ? " · 🔐" : " · " + fmtDT(f.ts)}</small></button><button class="iconbtn" data-act="file-share" data-v="${f.id}">⬆️</button>${f.vault ? "" : `<button class="iconbtn" data-act="file-del" data-v="${f.id}">🗑️</button>`}</div>`).join("")}</div>` : ""; }).join("");
+}
+
+// ---------- Digitalização ----------
+async function processScan(file, bw) {
+  const img = await createImageBitmap(file, { imageOrientation: "from-image" }).catch(async () => { const i = new Image(); i.src = URL.createObjectURL(file); await i.decode(); return i; });
+  const sc = Math.min(1, 1800 / Math.max(img.width, img.height)), w = Math.round(img.width * sc), h = Math.round(img.height * sc);
+  const c = document.createElement("canvas"); c.width = w; c.height = h; const x = c.getContext("2d"); x.drawImage(img, 0, 0, w, h);
+  if (bw) {
+    const d = x.getImageData(0, 0, w, h), p = d.data, hist = new Uint32Array(256);
+    for (let i = 0; i < p.length; i += 4) { const g = (p[i] * 0.299 + p[i + 1] * 0.587 + p[i + 2] * 0.114) | 0; p[i] = g; hist[g]++; }
+    let lo = 0, hi = 255, acc = 0; const n = w * h;
+    for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc > n * 0.02) { lo = v; break; } } acc = 0;
+    for (let v = 255; v >= 0; v--) { acc += hist[v]; if (acc > n * 0.25) { hi = v; break; } }
+    const k = 255 / Math.max(1, hi - lo);
+    for (let i = 0; i < p.length; i += 4) { const g = Math.max(0, Math.min(255, (p[i] - lo) * k)); p[i] = p[i + 1] = p[i + 2] = g; }
+    x.putImageData(d, 0, 0);
+  }
+  const blob = await new Promise(r => c.toBlob(r, "image/jpeg", 0.82));
+  return { w, h, bytes: new Uint8Array(await blob.arrayBuffer()), url: URL.createObjectURL(blob) };
+}
+function jpegsToPdf(pages) {
+  const enc = new TextEncoder(), parts = [], offs = []; let len = 0;
+  const push = b => { const u = typeof b === "string" ? enc.encode(b) : b; parts.push(u); len += u.length; };
+  const obj = (n, body) => { offs[n] = len; push(n + " 0 obj\n"); body(); push("\nendobj\n"); };
+  push("%PDF-1.4\n");
+  const n = pages.length, kids = pages.map((_, i) => (3 + i * 3) + " 0 R").join(" ");
+  obj(1, () => push("<< /Type /Catalog /Pages 2 0 R >>"));
+  obj(2, () => push(`<< /Type /Pages /Kids [${kids}] /Count ${n} >>`));
+  pages.forEach((p, i) => {
+    const pg = 3 + i * 3, im = pg + 1, ct = pg + 2, W = 595, H = Math.round(595 * p.h / p.w), cs = `q ${W} 0 0 ${H} 0 0 cm /Im0 Do Q`;
+    obj(pg, () => push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /XObject << /Im0 ${im} 0 R >> >> /Contents ${ct} 0 R >>`));
+    obj(im, () => { push(`<< /Type /XObject /Subtype /Image /Width ${p.w} /Height ${p.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.bytes.length} >>\nstream\n`); push(p.bytes); push("\nendstream"); });
+    obj(ct, () => push(`<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`));
+  });
+  const total = 3 + n * 3, xref = len;
+  push(`xref\n0 ${total}\n0000000000 65535 f \n` + offs.slice(1).map(o => String(o).padStart(10, "0") + " 00000 n \n").join(""));
+  push(`trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
+  return new Blob(parts, { type: "application/pdf" });
 }
 
 // ---------- Alarmes ----------
@@ -615,6 +662,10 @@ document.addEventListener("click", async e => {
     case "share-trip": { const txt = L(TRIP.name) + "\n" + DAYS.map(d => `${d.icon} ${fmtDate(d.date)} – ${L(d.title)}`).join("\n"); if (navigator.share) navigator.share({ text: txt }).catch(() => {}); else window.open("https://wa.me/?text=" + encodeURIComponent(txt)); return; }
     case "gen-code": { const st = settings(); st.code = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join(""); setSettings(st); store.set("since", "all"); publishProfile(); return go(); }
     case "doc-who": S.docWho = v; return go();
+    case "scan-del": S.scan.splice(+v, 1); return go();
+    case "scan-save": { const name = ($("#scanname").value || "Documento").replace(/[\\/:*?"<>|]/g, "-") + ".pdf", cat = +$("#scancat").value, pdf = jpegsToPdf(S.scan);
+      await db.put("files", { id: uid(), blob: pdf, name, size: pdf.size, type: "application/pdf", cat, who: S.me, ts: Date.now() });
+      S.scan.forEach(p => URL.revokeObjectURL(p.url)); S.scan = []; S.scanName = ""; toast("📄 " + name); return go(); }
     case "ai-ask": { const q = $("[name=q]"); q.value = v; q.focus(); return; }
     case "interest": { const u = meU(), cur = myInterests().slice(), i = cur.indexOf(v); if (i >= 0) cur.splice(i, 1); else cur.push(v); u.interests = cur; saveUsers(); return go(); }
     case "vault-refresh": { const pass = await kv.get("pass"); if (pass) { try { await unlockVault(pass, true); toast("🔐 OK"); } catch { toast("⚠️"); } } return go(); }
@@ -638,6 +689,8 @@ document.addEventListener("change", async e => {
   if (act === "action-toggle") { const st = actionsState(); st[el.dataset.v] = el.checked; store.set("actions", st); return render(); }
   if (el.dataset.cost) { const c = costList(); const x = c.find(i => i.id === el.dataset.cost); const f = el.dataset.f; x[f] = f === "desc" ? el.value : (el.value === "" ? "" : parseFloat(el.value.replace(",", ".")) || 0); store.set("costs", c); return render(); }
   if (act === "photo-add") { for (const f of el.files) await db.put("photos", { id: uid(), blob: f, name: f.name, ts: Date.now(), user: S.me }); toast("📷 +" + el.files.length); return fillPhotos(); }
+  if (act === "scan-bw") { S.scanColor = !el.checked; return; }
+  if (act === "scan-add") { const f = el.files[0]; if (!f) return; const nm = $("#scanname"); if (nm) S.scanName = nm.value; toast("⏳"); S.scan = S.scan || []; S.scan.push(await processScan(f, !S.scanColor)); return render(); }
   if (act === "file-add") { const cat = $("#fcat").value; for (const f of el.files) await db.put("files", { id: uid(), blob: f, name: f.name, size: f.size, type: f.type, cat: +cat, ts: Date.now() }); toast("📁 +" + el.files.length); return fillFiles(); }
 });
 document.addEventListener("input", e => { if (e.target.dataset.act === "conv") doConvert(e.target.dataset.v); });

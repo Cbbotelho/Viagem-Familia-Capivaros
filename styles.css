@@ -89,3 +89,4 @@ details.dayc ul{padding-left:20px;margin:10px 0}
 .toast.show{transform:translate(-50%,0);opacity:1}
 .chip.on{background:var(--pri);color:#fff}
 details.card summary{cursor:pointer}
+.scanthumbs{display:flex;gap:8px;overflow-x:auto;margin:8px 0}.scanthumbs figure{margin:0;position:relative;flex:none}.scanthumbs img{height:110px;border-radius:8px;border:1px solid #ccc}.scanthumbs .x{position:absolute;top:2px;right:2px;background:#fff;border-radius:50%;width:22px;height:22px;padding:0}
