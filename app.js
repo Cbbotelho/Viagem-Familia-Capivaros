@@ -234,7 +234,7 @@ function checkAlarms() {
 setInterval(checkAlarms, 30000);
 
 // ---------- Chat (MQTT broker.emqx.io, mensagens criptografadas com a senha da família) ----------
-const BROKER = "wss://broker.emqx.io:8084/mqtt";
+const BROKER = localStorage.getItem("tv_broker") || "wss://broker.emqx.io:8084/mqtt";
 const topic = () => { const c = settings().code; return c ? "vfam/" + c : null; };
 let msgs = store.get("msgs", []), mq = null, ckey = null;
 async function chatKey() {
@@ -249,10 +249,14 @@ function connectChat() {
   const tp = topic(); if (!tp || !window.mqtt || !window.TRIP) return;
   if (mq) { if (!mq.connected) mq.reconnect(); return; }
   mq = mqtt.connect(BROKER, { clientId: "vf_" + uid(), clean: true, reconnectPeriod: 4000, connectTimeout: 10000, keepalive: 30 });
-  mq.on("connect", () => mq.subscribe(tp + "/#", { qos: 1 }));
+  const setState = (st, err) => { chatState = st; chatErr = err || ""; if (S.me && S.tab === "chat" && !S.sub) { const el = $("#chatstate"); if (el) el.innerHTML = chatStateHtml(); } };
+  mq.on("connect", () => { setState("on"); mq.subscribe(tp + "/#", { qos: 0 }, () => { const last = msgs.filter(m => !m.pending).reduce((a, m) => Math.max(a, m.ts || 0), 0); publish("s/" + uid(), { k: "sync", f: S.me, since: last }); publishProfile(); resendPending(); }); });
+  mq.on("reconnect", () => setState("connecting")); mq.on("offline", () => setState("off")); mq.on("close", () => setState("off"));
+  mq.on("error", e => setState("err", e && e.message));
   mq.on("message", async (t, payload) => {
     const str = payload.toString(); if (!str) return;
     let m; try { m = await unseal(str); } catch { return; }
+    if (m.k === "sync") { if (m.f === S.me) return; const mine = msgs.filter(x => !x.pending && x.ts > (m.since || 0)).slice(-150); for (const x of mine) await publish("m/" + x.cid, { k: "msg", cid: x.cid, f: x.f, n: x.n, to: x.to, t: x.t, ts: x.ts }); return; }
     if (m.k === "prof") { const st = settings(); st.contacts[m.f] = { name: m.n, email: m.e, phone: m.p }; setSettings(st); return; }
     if (m.k === "msg") {
       const ex = msgs.find(x => x.cid === m.cid);
@@ -262,13 +266,18 @@ function connectChat() {
     }
   });
 }
-async function publish(sub, obj, retain = true) {
+let chatState = "connecting", chatErr = "";
+function chatStateHtml() { const pt = S.lang === "pt"; return chatState === "on" ? `🟢 ${pt ? "Conectado" : "Connected"}` : chatState === "err" ? `🔴 ${pt ? "Erro de conexão" : "Connection error"}: ${esc(chatErr)}` : `🟡 ${pt ? "Conectando…" : "Connecting…"}`; }
+async function publish(sub, obj, retain = false) {
   connectChat(); if (!mq) return false;
   const payload = await seal(obj);
-  return new Promise(res => { const tm = setTimeout(() => res(false), 12000); mq.publish(topic() + "/" + sub, payload, { qos: 1, retain }, err => { clearTimeout(tm); res(!err); }); });
+  if (!mq.connected) return false;
+  return new Promise(res => { const tm = setTimeout(() => res(false), 10000); mq.publish(topic() + "/" + sub, payload, { qos: 0, retain }, err => { clearTimeout(tm); res(!err); }); });
 }
 function publishProfile() { const u = meU(); if (!u || !topic()) return; publish("p/" + S.me, { k: "prof", f: S.me, n: u.name, e: u.email || "", p: u.phone || "" }); }
-async function resendPending() { for (const m of msgs.filter(x => x.pending && x.f === S.me)) { if (await publish("m/" + m.cid, { k: "msg", cid: m.cid, f: m.f, n: m.n, to: m.to, t: m.t, ts: m.ts })) { delete m.pending; store.set("msgs", msgs); } } }
+let resending = false;
+async function resendPending() { if (resending) return; resending = true; try { await resendPending2(); } finally { resending = false; } }
+async function resendPending2() { for (const m of msgs.filter(x => x.pending && x.f === S.me)) { if (await publish("m/" + m.cid, { k: "msg", cid: m.cid, f: m.f, n: m.n, to: m.to, t: m.t, ts: m.ts })) { delete m.pending; store.set("msgs", msgs); } } }
 function pollChat() { connectChat(); if (mq && mq.connected) resendPending(); }
 setInterval(pollChat, 15000);
 
@@ -373,7 +382,7 @@ function vChat() {
   const name = k => (S.users[k] && S.users[k].name) || (st.contacts[k] && st.contacts[k].name) || L(PROFILES[k].role);
   const S2 = S.chatTo || "all";
   const visible = msgs.filter(m => m.to === "all" || m.to === S.me || m.f === S.me);
-  return header("💬 " + t("chat"), false) + (topic() ? "" : `<div class="card warn">${t("chatOffline")} <button class="link" data-act="sub" data-v="settings">${t("settings")} ›</button></div>`) +
+  return header("💬 " + t("chat"), false) + `<p class="small muted" id="chatstate">${chatStateHtml()}</p>` +
     `<div class="msgs">${visible.length ? visible.map(m => `<div class="msg ${m.f === S.me ? "me" : ""}"><small>${PROFILES[m.f]?.emoji || "🙂"} ${esc(m.n)}${m.to !== "all" ? " → " + esc(name(m.to)) : ""} · ${fmtDT(m.ts)}${m.pending ? " · ⏳" : m.f === S.me ? " · ✓" : ""}</small><p>${esc(m.t)}</p></div>`).join("") : `<p class="muted center">${t("chatEmpty")}</p>`}</div>
     <form class="composer" data-form="chat"><select name="to"><option value="all">👨‍👩‍👧‍👦 ${t("toAll")}</option>${others.map(k => `<option value="${k}" ${S2 === k ? "selected" : ""}>${PROFILES[k].emoji} ${esc(name(k))}</option>`).join("")}</select>
     <div class="row"><input name="text" placeholder="${t("typeMsg")}" autocomplete="off" required><button class="btn sm">➤</button></div>
