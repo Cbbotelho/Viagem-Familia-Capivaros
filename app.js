@@ -110,11 +110,20 @@ function renderLogin() {
     `<button class="pcard" data-act="login-pick" data-v="${k}"><span class="pe">${PROFILES[k].emoji}</span><b>${esc(S.users[k].name)}</b></button>`).join("")}</div>
     <button class="link" data-act="add-profile">${t("addProfile")}</button></div>`;
   const u = S.users[sel];
+  if (S.forgot === sel) return `<form class="onb" data-form="reset" data-id="${sel}"><div class="hero">🔑</div><h2>${t("forgotTitle")}</h2>
+    <p class="muted">${t("forgotHelp")}</p>
+    <input type="hidden" name="username" value="${esc(u.name)}" autocomplete="username">
+    <label>${S.lang === "pt" ? "Senha da família" : "Family password"}<input name="fam" required autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="xxxx-xxxx-xxxx-xxxx-xxxx"></label>
+    <label>${t("createPw")}<input name="pw" type="password" required autocomplete="new-password"></label>
+    <label>${t("confirmPw")}<input name="pw2" type="password" required autocomplete="new-password"></label>
+    <button class="btn big">${t("save")}</button>
+    <button type="button" class="link" data-act="forgot" data-v="">${t("back")}</button></form>`;
   return `<form class="onb" data-form="login" data-id="${sel}"><div class="hero">${PROFILES[sel].emoji}</div><h2>${t("hello")}, ${esc(u.name)}!</h2>
     <input type="hidden" name="username" value="${esc(u.name)}" autocomplete="username">
     <label>${t("password")}<input name="pw" type="password" autocomplete="current-password" ${u.cred ? "" : "autofocus"}></label>
     <button class="btn big">${t("login")}</button>
     ${u.cred ? `<button type="button" class="btn ghost big" data-act="login-faceid" data-v="${sel}">🙂 ${t("useFaceId")}</button>` : ""}
+    <button type="button" class="link" data-act="forgot" data-v="${sel}">🔑 ${t("forgotPw")}</button>
     ${ids.length > 1 ? `<button type="button" class="link" data-act="login-pick" data-v="">${t("chooseUser")}</button>` : ""}
     <button type="button" class="link" data-act="add-profile">${t("addProfile")}</button></form>`;
 }
@@ -643,6 +652,7 @@ document.addEventListener("click", async e => {
     case "onb-faceid": try { await registerFaceId(S.onb.pid); toast(t("faceIdOn")); } catch (err) { toast(t("faceIdFail")); } // fallthrough
     case "onb-finish": { const id = S.onb.pid; S.onb = { step: 0 }; signIn(id); return; }
     case "login-pick": S.loginUser = v || null; if (!v) store.set("lastUser", null); return go();
+    case "forgot": S.forgot = v || null; return go();
     case "login-faceid": try { await faceIdLogin(v); signIn(v); } catch { toast(t("faceIdFail")); } return;
     case "tab": S.tab = v; S.sub = null; if (v === "chat") pollChat(); window.scrollTo(0, 0); return go();
     case "sub": S.sub = v; window.scrollTo(0, 0); return go();
@@ -715,6 +725,13 @@ document.addEventListener("submit", async e => {
   }
   if (kind === "unlock") { const btn = f.querySelector("button"); btn.disabled = true; btn.textContent = "⏳ " + (S.lang === "pt" ? "Abrindo o cofre…" : "Opening the vault…");
     try { await unlockVault(d.pass.trim().toLowerCase()); render(); startApp(); } catch (err) { btn.disabled = false; toast(err.message === "net" ? (S.lang === "pt" ? "Sem internet. Tente de novo." : "No internet. Try again.") : (S.lang === "pt" ? "Senha da família incorreta 🔒" : "Wrong family password 🔒")); render(); } return; }
+  if (kind === "reset") {
+    const id = f.dataset.id, u = S.users[id], fam = (d.fam || "").trim().toLowerCase();
+    if (!u) return;
+    if (!fam || fam !== (await kv.get("pass"))) { toast(S.lang === "pt" ? "Senha da família incorreta 🔒" : "Wrong family password 🔒"); f.fam.value = ""; return; }
+    if (d.pw.length < 4) return toast(t("pwShort")); if (d.pw !== d.pw2) return toast(t("pwMismatch"));
+    await setPw(u, d.pw); saveUsers(); S.forgot = null; toast(t("pwReset")); signIn(id); return;
+  }
   if (kind === "login") { const id = f.dataset.id; if (await checkPw(S.users[id], d.pw)) signIn(id); else { toast(t("wrongPw")); f.pw.value = ""; } return; }
   if (kind === "add-custom") { const k = listKey(f.dataset.list) + (f.dataset.list === "pre" ? "Custom" : "_c"); const l = store.get(k, []); l.push({ id: "c" + uid(), text: d.text }); store.set(k, l); return render(); }
   if (kind === "chat") {
