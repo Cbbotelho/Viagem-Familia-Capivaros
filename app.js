@@ -211,8 +211,22 @@ function alarms() {
     a.push(...store.get("alarmsKeep", []));
     store.set("alarms", a); store.set("alarmsV", TRIP.version);
   }
+  const seen = store.get("wakeSeen", []); let add = false;
+  WAKE.forEach(w => { if (!seen.includes(w.id)) { seen.push(w.id); add = true; if (!a.some(x => x.id === w.id)) a.push({ id: w.id, title: wakeTitle(w), when: w.when, before: 0, wake: true }); } });
+  if (add) { store.set("wakeSeen", seen); store.set("alarms", a); }
   return a.sort((x, y) => x.when.localeCompare(y.when));
 }
+// Despertador: 30 min antes do café da manhã (que termina no início do 1º passeio do dia)
+const WAKE = [
+  { id: "w1", when: "2026-12-29T07:40", cafe: "08h10", pt: "Dürnstein", en: "Dürnstein" },
+  { id: "w2", when: "2026-12-30T08:10", cafe: "08h40", pt: "Linz", en: "Linz" },
+  { id: "w3", when: "2026-12-31T08:10", cafe: "08h40", pt: "Bratislava", en: "Bratislava" },
+  { id: "w4", when: "2027-01-01T08:30", cafe: "09h00", pt: "manhã livre", en: "free morning" },
+  { id: "w5", when: "2027-01-02T07:40", cafe: "08h10", pt: "termas de Budapeste", en: "Budapest baths" },
+  { id: "w6", when: "2027-01-03T06:40", cafe: "07h10", pt: "Győr", en: "Győr" },
+  { id: "w7", when: "2027-01-04T08:10", cafe: "08h40", pt: "desembarque", en: "disembarkation" },
+];
+const wakeTitle = w => S.lang === "pt" ? `⏰ Acordar! Café às ${w.cafe} (${w.pt})` : `⏰ Wake up! Breakfast at ${w.cafe} (${w.en})`;
 function icsFor(list) {
   const pad = n => String(n).padStart(2, "0");
   const dt = s => { const d = new Date(s); return d.getUTCFullYear() + pad(d.getUTCMonth() + 1) + pad(d.getUTCDate()) + "T" + pad(d.getUTCHours()) + pad(d.getUTCMinutes()) + "00Z"; };
@@ -538,7 +552,12 @@ function jpegsToPdf(pages) {
 // ---------- Alarmes ----------
 function vAlarms() {
   const list = alarms();
-  return header("⏰ " + t("alarms")) + `<div class="card warn small">${t("alarmTip")}</div>
+  const pt = S.lang === "pt", wk = WAKE.filter(w => new Date(w.when) > new Date());
+  const wakeCard = wk.length ? `<div class="card"><h3>😴 ${pt ? "Despertador do cruzeiro" : "Cruise wake-up alarm"}</h3>
+    <p class="small muted">${pt ? "30 min antes de descer para o café. Para tocar alto como despertador (mesmo no silencioso), crie no app Relógio estes horários:" : "30 min before going down to breakfast. To ring loud like an alarm clock (even on silent), set these in the Clock app:"}</p>
+    <ul>${wk.map(w => `<li><b>${fmtDT(w.when)}</b> · ${pt ? "café" : "breakfast"} ${w.cafe} · ${pt ? w.pt : w.en}</li>`).join("")}</ul>
+    <button class="btn" data-act="ics-wake">📅 ${pt ? "Pôr os despertadores no Calendário" : "Add wake-ups to Calendar"}</button></div>` : "";
+  return header("⏰ " + t("alarms")) + wakeCard + `<div class="card warn small">${t("alarmTip")}</div>
   <button class="btn big" data-act="ics-all">📅 ${t("exportAll")}</button>
   ${window.Notification && Notification.permission !== "granted" ? `<button class="btn ghost" data-act="notif">🔔 ${t("enableNotif")}</button>` : ""}
   ${list.map(a => `<div class="card alarm ${new Date(a.when) < new Date() ? "past" : ""}"><div><b>${esc(a.title)}</b><small>${fmtDT(a.when)} · ⏱️ ${a.before} min</small></div>
@@ -674,6 +693,7 @@ document.addEventListener("click", async e => {
     case "file-share": { const f = await db.get("files", v); await shareOrDownload(f.blob, f.name, f.name); return; }
     case "file-del": if (confirm(t("del") + "?")) { await db.del("files", v); fillFiles(); } return;
     case "ics-all": await shareOrDownload(new Blob([icsFor(alarms())], { type: "text/calendar" }), "viagem-alarmes.ics"); return;
+    case "ics-wake": await shareOrDownload(new Blob([icsFor(WAKE.filter(w => new Date(w.when) > new Date()).map(w => ({ id: w.id, title: wakeTitle(w), when: w.when, before: 0 })))], { type: "text/calendar" }), "despertador-cruzeiro.ics"); return;
     case "ics-one": await shareOrDownload(new Blob([icsFor(alarms().filter(a => a.id === v))], { type: "text/calendar" }), "alarme.ics"); return;
     case "alarm-del": store.set("alarms", alarms().filter(a => a.id !== v)); return go();
     case "notif": await Notification.requestPermission(); return go();
