@@ -357,9 +357,34 @@ function allTips() {
 }
 
 // ---------- Roteiro ----------
+// ---------- Mapa do cruzeiro (SVG offline) ----------
+const DANUBE = [[14.0,48.33],[14.29,48.31],[14.42,48.26],[14.52,48.23],[14.68,48.21],[14.85,48.23],[15.0,48.18],[15.08,48.17],[15.2,48.21],[15.33,48.23],[15.4,48.3],[15.42,48.37],[15.52,48.4],[15.6,48.4],[15.8,48.37],[16.05,48.33],[16.25,48.32],[16.33,48.29],[16.38,48.25],[16.41,48.235],[16.48,48.19],[16.55,48.15],[16.75,48.14],[16.94,48.145],[17.11,48.14],[17.25,48.07],[17.4,47.95],[17.53,47.87],[17.75,47.78],[17.95,47.76],[18.12,47.755],[18.35,47.77],[18.55,47.79],[18.74,47.8],[18.85,47.82],[18.97,47.8],[19.05,47.77],[19.13,47.75],[19.1,47.66],[19.07,47.58],[19.05,47.5],[19.03,47.42],[19.0,47.35]];
+function cruiseMap() {
+  const stops = window.CRUISE_STOPS; if (!stops) return "";
+  const pt = S.lang === "pt", k = 160.6, c = Math.cos(48 * Math.PI / 180);
+  const X = lon => ((lon - 14.0) * c * k).toFixed(1), Y = lat => ((48.6 - lat) * k).toFixed(1);
+  const today = new Date().toISOString().slice(0, 10);
+  const cur = stops.find(s => today >= s.from && today <= s.to) || (today === "2027-01-04" ? stops[0] : null);
+  const river = `<polyline points="${DANUBE.map(([a, b]) => X(a) + "," + Y(b)).join(" ")}" fill="none" stroke="#8ec5ea" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="${DANUBE.slice(1, 41).map(([a, b]) => X(a) + "," + Y(b)).join(" ")}" fill="none" stroke="#0f4c81" stroke-width="2.5" stroke-dasharray="7 5" stroke-linecap="round"/>`;
+  const lands = [[pt ? "ÁUSTRIA" : "AUSTRIA", 15.0, 47.95], [pt ? "ESLOVÁQUIA" : "SLOVAKIA", 17.9, 48.4], [pt ? "HUNGRIA" : "HUNGARY", 16.8, 47.5]]
+    .map(([n, a, b]) => `<text x="${X(a)}" y="${Y(b)}" font-size="13" fill="#9aa3b2" letter-spacing="2">${n}</text>`).join("");
+  const pins = stops.map(s => { const on = cur === s, x = X(s.lon), y = Y(s.lat);
+    return `<g>${on ? `<circle cx="${x}" cy="${y}" r="22" fill="#d6453d" opacity=".25"/>` : ""}<circle cx="${x}" cy="${y}" r="13" fill="${on ? "#d6453d" : "#0f4c81"}" stroke="#fff" stroke-width="2"/>
+      <text x="${x}" y="${+y + 4.5}" font-size="${s.n.length > 1 ? 10 : 14}" font-weight="700" fill="#fff" text-anchor="middle">${s.n}</text>
+      <text x="${+x + (s.dx || 0)}" y="${+y + s.dy}" font-size="17" font-weight="700" fill="#1d2433" stroke="#eef5fb" stroke-width="4" paint-order="stroke" text-anchor="${s.anchor || "middle"}">${s.name}</text></g>`; }).join("");
+  const order = pt ? "Viena → Dürnstein → Melk → Linz → Bratislava → Budapeste → Komárom → Viena" : "Vienna → Dürnstein → Melk → Linz → Bratislava → Budapest → Komárom → Vienna";
+  const gm = "https://www.google.com/maps/dir/" + ["Handelskai 265, Wien", "Dürnstein", "Melk", "Linz", "Bratislava", "Budapest", "Komárom", "Handelskai 265, Wien"].map(encodeURIComponent).join("/");
+  return `<details class="card" open><summary><b>🗺️ ${pt ? "Rota do navio no Danúbio" : "Ship route on the Danube"}</b></summary>
+    <svg viewBox="-30 0 620 215" style="width:100%;height:auto;margin-top:8px;background:#eef5fb;border-radius:12px">${lands}${river}${pins}</svg>
+    <p class="small muted">${order}${cur ? ` · <b style="color:var(--acc)">📍 ${pt ? "Hoje" : "Today"}: ${cur.name}</b>` : ""}</p>
+    <div class="small" style="margin:6px 0">${stops.map(s => `<p style="margin:4px 0"><b>${s.n}. ${s.name}</b>: ${L(s)}</p>`).join("")}</div>
+    <a class="btn ghost" href="${gm}" target="_blank" rel="noopener">📍 ${pt ? "Ver as paradas no Google Maps" : "See the stops on Google Maps"}</a></details>`;
+}
+
 function vTrip() {
   const td = todayISO(), costs = costList();
-  return header("🗺️ " + L(TRIP.name), false) + `<p class="muted small">${L(CRUISE_NOTE)}</p>` + DAYS.map((d, i) => {
+  return header("🗺️ " + L(TRIP.name), false) + `<p class="muted small">${L(CRUISE_NOTE)}</p>` + cruiseMap() + DAYS.map((d, i) => {
     const w = dayWeather(d), dtips = allTips().filter(x => x.day === d.date);
     const dc = costs.filter(c => c.day === d.date).reduce((s, c) => s + (+c.eur || 0), 0);
     return `<details class="card dayc ${d.date === td ? "today" : ""}" id="d-${d.date}" ${S.openDay === d.date ? "open" : ""}><summary><span class="dico">${d.icon}</span><div><small>${t("dayN")} ${i + 1} · ${fmtDate(d.date)} · ${PLACES[d.place].name}</small><h3>${L(d.title)}</h3></div>${wxBadge(d)}</summary>
