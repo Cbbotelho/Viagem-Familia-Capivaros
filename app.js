@@ -212,6 +212,7 @@ function alarms() {
     store.set("alarms", a); store.set("alarmsV", TRIP.version);
   }
   const seen = store.get("wakeSeen", []); let add = false;
+  if (a.some(x => x.id === "w3" || x.id === "w6")) { a = a.filter(x => x.id !== "w3" && x.id !== "w6"); add = true; }
   WAKE.forEach(w => { if (!seen.includes(w.id)) { seen.push(w.id); add = true; if (!a.some(x => x.id === w.id)) a.push({ id: w.id, title: wakeTitle(w), when: w.when, before: 0, wake: true }); } });
   if (add) { store.set("wakeSeen", seen); store.set("alarms", a); }
   return a.sort((x, y) => x.when.localeCompare(y.when));
@@ -220,10 +221,10 @@ function alarms() {
 const WAKE = [
   { id: "w1", when: "2026-12-29T07:40", cafe: "08h10", pt: "Dürnstein", en: "Dürnstein" },
   { id: "w2", when: "2026-12-30T08:10", cafe: "08h40", pt: "Linz", en: "Linz" },
-  { id: "w3", when: "2026-12-31T08:10", cafe: "08h40", pt: "Bratislava", en: "Bratislava" },
+  { id: "w3b", when: "2026-12-31T08:00", cafe: "08h30", pt: "Bratislava", en: "Bratislava" },
   { id: "w4", when: "2027-01-01T08:30", cafe: "09h00", pt: "manhã livre", en: "free morning" },
   { id: "w5", when: "2027-01-02T07:40", cafe: "08h10", pt: "termas de Budapeste", en: "Budapest baths" },
-  { id: "w6", when: "2027-01-03T06:40", cafe: "07h10", pt: "Győr", en: "Győr" },
+  { id: "w6b", when: "2027-01-03T07:00", cafe: "07h30", pt: "Győr", en: "Győr" },
   { id: "w7", when: "2027-01-04T08:10", cafe: "08h40", pt: "desembarque", en: "disembarkation" },
 ];
 const wakeTitle = w => S.lang === "pt" ? `⏰ Acordar! Café às ${w.cafe} (${w.pt})` : `⏰ Wake up! Breakfast at ${w.cafe} (${w.en})`;
